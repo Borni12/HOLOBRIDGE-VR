@@ -1,0 +1,13 @@
+{
+  "name": "holobridge-vr",
+  "version": "2.0.0",
+  "description": "IEEE VR 2027 3DUI Contest: HoloBridge Space-Peel & 4D Future Fire-Spread Cross-Platform Spatial Interface",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.1",
+    "socket.io": "^4.8.1"
+  }
+}

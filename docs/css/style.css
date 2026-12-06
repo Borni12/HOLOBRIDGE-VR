@@ -1,0 +1,270 @@
+:root {
+  --bg-dark: #080c14;
+  --glass-bg: rgba(12, 18, 30, 0.84);
+  --glass-border: rgba(56, 189, 248, 0.35);
+  --cyan: #00f0ff;
+  --emerald: #00ff9d;
+  --amber: #ff9900;
+  --danger: #ff3b00;
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg-dark);
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  user-select: none;
+}
+
+/* Launcher Overlay */
+.launcher-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: radial-gradient(circle at 50% 30%, #0f1c2e 0%, #080c14 75%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.launcher-overlay.hidden { display: none; }
+
+.launcher-card {
+  width: min(560px, 100%);
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  padding: 28px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  text-align: center;
+}
+
+.launcher-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  background: rgba(0, 240, 255, 0.12);
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  color: var(--cyan);
+  margin-bottom: 12px;
+}
+
+.launcher-card h1 {
+  font-size: 26px;
+  font-weight: 800;
+  margin-bottom: 8px;
+  background: linear-gradient(90deg, #ffffff, #00f0ff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.launcher-card p {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin-bottom: 20px;
+}
+
+.mode-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  text-align: left;
+}
+.mode-btn:hover {
+  border-color: var(--cyan);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 240, 255, 0.15);
+}
+.mode-btn.primary {
+  border-color: rgba(0, 240, 255, 0.6);
+  background: linear-gradient(135deg, rgba(0, 120, 180, 0.25), rgba(15, 23, 42, 0.92));
+}
+.mode-btn strong { font-size: 15px; margin-bottom: 3px; }
+.mode-btn span { font-size: 12px; color: var(--text-muted); }
+
+/* Main Workspace */
+.workspace {
+  display: flex;
+  width: 100%;
+  height: 100dvh;
+  position: relative;
+}
+
+.pane {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  overflow: hidden;
+  border-right: 1px solid rgba(56, 189, 248, 0.22);
+}
+.pane:last-child { border-right: none; }
+.pane.hidden { display: none; }
+
+.pane canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+/* Top Pane HUD */
+.pane-hud {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  gap: 8px;
+  z-index: 10;
+}
+
+.hud-pill {
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 12px;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 8px var(--cyan);
+}
+.dot.amber { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+.dot.emerald { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+
+/* Bottom Controls Dock */
+.controls-dock {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  background: rgba(30, 41, 59, 0.92);
+  color: var(--text-main);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  touch-action: manipulation;
+}
+.btn:hover { border-color: var(--cyan); }
+.btn:active { transform: scale(0.96); }
+.btn.accept { background: rgba(0, 255, 157, 0.16); border-color: var(--emerald); color: var(--emerald); }
+.btn.reject { background: rgba(255, 59, 0, 0.16); border-color: var(--danger); color: #ff7b54; }
+.btn.cyan { background: rgba(0, 240, 255, 0.15); border-color: var(--cyan); color: var(--cyan); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+input[type="range"] {
+  flex: 1;
+  min-width: 140px;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+
+/* Touch D-Pad */
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 32px);
+  grid-template-rows: repeat(2, 30px);
+  gap: 4px;
+}
+.dpad .btn { padding: 0; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+
+.status-banner {
+  font-size: 11px;
+  color: var(--cyan);
+  font-weight: 600;
+}
+
+/* Top-Right Global Back / Sync Status */
+.global-bar {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Mobile Portrait Responsive Stacking */
+@media (max-width: 768px) {
+  .workspace {
+    flex-direction: column;
+  }
+  .pane {
+    width: 100%;
+    height: 50%;
+    border-right: none;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+  }
+  .pane:last-child { border-bottom: none; }
+  .controls-dock { padding: 8px 10px; bottom: 8px; left: 8px; right: 8px; }
+  .btn { padding: 6px 9px; font-size: 11px; }
+  .hud-pill { font-size: 11px; padding: 5px 9px; }
+}
