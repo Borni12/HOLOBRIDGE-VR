@@ -7,13 +7,13 @@ using HoloBridge.Collaboration;
 namespace HoloBridge.SpacePeel
 {
     /// <summary>
-    /// SpacePeelBuildingManager - Full Unity VR/Desktop parity with the Web HoloBridge Space-Peel demo.
-    /// Implements:
-    /// 1. 3-Story Minimalist Building with 12 bottom-pivoted hinged outer walls (105 deg origami unfold)
-    /// 2. 4 Rescue Targets + Partner-Context Depth Disambiguation (PCDD) on mouse/controller tap
-    /// 3. 15 Deterministic Future Fire-Spread Nodes (t = 0.0 to 10.0 min) with pulsing fire & smoke
-    /// 4. Glowing Cyan VR Tracked Hand (W/A/S/D/Q/E or D-Pad) + Partner-Context Laser Beam
-    /// 5. Holographic Ghost Barrier + Consent-Based Commit ([Space] / Accept) with pulse ring & fire blocking
+    /// SpacePeelBuildingManager - High-visibility Unity VR/Desktop HoloBridge Space-Peel Scene.
+    /// Aligns 1:1 with the Web/GitHub Pages version:
+    /// 1. Translucent dark-slate glass hinged walls (alpha 0.42) with bright cyan edge frames
+    /// 2. Soft interior point lights per floor + dark emergency-ops studio lighting & grid
+    /// 3. Non-overlapping Left (VR Responder) & Right (Commander) glassmorphic HUDs
+    /// 4. Clear Accept/Reject feedback banner ("Route Committed — Fire Spread Blocked!")
+    /// 5. Solo Dual-View Simulator (Tab toggles Commander Overview <-> VR Responder View + Orbit/Zoom)
     /// </summary>
     [DisallowMultipleComponent]
     public class SpacePeelBuildingManager : MonoBehaviour
@@ -47,6 +47,17 @@ namespace HoloBridge.SpacePeel
 
         private string selectedTargetId = null;
         private readonly HashSet<string> peeledWallIds = new HashSet<string>();
+
+        // Feedback Banner
+        private string statusBannerText = "Ready — Move VR Hand (WASD/QE) & Click Building to Space-Peel";
+        private Color statusBannerColor = new Color(0f, 0.94f, 1f);
+        private float bannerTimer = 0f;
+
+        // Solo Dual-View Camera Controller (Commander <-> VR Responder)
+        private bool isVRViewMode = false;
+        private float orbitYaw = 32f;
+        private float orbitPitch = 24f;
+        private float orbitDistance = 12.5f;
 
         private class WallEntry
         {
@@ -82,7 +93,6 @@ namespace HoloBridge.SpacePeel
         private class PulseRingEntry
         {
             public GameObject go;
-            public Material mat;
             public float age;
         }
 
@@ -133,10 +143,58 @@ namespace HoloBridge.SpacePeel
         private void ApplyModeVisibility()
         {
             if (rootObj != null) rootObj.SetActive(isSpacePeelModeActive);
+
+            // Suppress cluttering legacy OmniOS / CAD / Hub HUDs while Space-Peel is active
             if (SharedDigitalTwinAssembly.Instance != null)
-            {
                 SharedDigitalTwinAssembly.Instance.gameObject.SetActive(!isSpacePeelModeActive);
+
+            if (HoloBridgeCrossDeviceHub.Instance != null)
+                HoloBridgeCrossDeviceHub.Instance.enabled = !isSpacePeelModeActive;
+
+            var osMgr = UnityEngine.Object.FindAnyObjectByType<OmniOS.Core.OmniOSManager>();
+            if (osMgr != null) osMgr.gameObject.SetActive(!isSpacePeelModeActive);
+
+            var bootSeq = UnityEngine.Object.FindAnyObjectByType<OmniOS.Core.OmniOSBootSequence>();
+            if (bootSeq != null) bootSeq.enabled = !isSpacePeelModeActive;
+
+            var dock = UnityEngine.Object.FindAnyObjectByType<OmniOS.Core.SpatialDock>();
+            if (dock != null) dock.gameObject.SetActive(!isSpacePeelModeActive);
+
+            var hud = UnityEngine.Object.FindAnyObjectByType<OmniOS.Core.OmniSimpleHUD>();
+            if (hud != null) hud.enabled = !isSpacePeelModeActive;
+
+            var envMgr = OmniOS.Environment.MetaverseEnvironmentManager.Instance;
+            if (envMgr != null) envMgr.gameObject.SetActive(!isSpacePeelModeActive);
+
+            if (isSpacePeelModeActive && Camera.main != null)
+            {
+                Camera.main.clearFlags = CameraClearFlags.SolidColor;
+                Camera.main.backgroundColor = new Color(0.031f, 0.047f, 0.078f, 1f); // #080c14
+                RenderSettings.ambientMode = AmbientMode.Flat;
+                RenderSettings.ambientLight = new Color(0.22f, 0.28f, 0.38f, 1f);
+                UpdateSoloCamera();
             }
+        }
+
+        private Material CreateTranslucentGlassMaterial(Color baseCol)
+        {
+            var mat = new Material(litShader);
+            mat.color = baseCol;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseCol);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.35f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.85f);
+
+            // Configure URP & Standard Transparency cleanly
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.EnableKeyword("_ALPHABLEND_ON");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = 3000;
+            return mat;
         }
 
         private void BuildScene()
@@ -145,18 +203,67 @@ namespace HoloBridge.SpacePeel
             rootObj.transform.SetParent(transform, false);
             rootObj.transform.position = buildingOrigin;
 
+            BuildStudioEnvironment();
             Build3StoryBuilding();
+            BuildInteriorLighting();
             BuildRescueTargets();
             Build15FireNodes();
             BuildVRHandAndLaser();
             BuildGhostBarrier();
         }
 
+        private void BuildStudioEnvironment()
+        {
+            // Dark emergency-ops floor + subtle cyan reference grid
+            var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.name = "Studio_Floor";
+            floor.transform.SetParent(rootObj.transform, false);
+            floor.transform.localPosition = new Vector3(0f, -0.05f, 0f);
+            floor.transform.localScale = new Vector3(28f, 0.1f, 28f);
+            floor.GetComponent<Renderer>().material = new Material(litShader) { color = new Color(0.025f, 0.038f, 0.065f) };
+
+            var gridMat = new Material(unlitShader) { color = new Color(0.0f, 0.85f, 1.0f, 0.22f) };
+            for (int i = -6; i <= 6; i += 2)
+            {
+                CreateGridLine($"GridX_{i}", new Vector3(0f, 0.01f, i), new Vector3(12f, 0.01f, 0.025f), gridMat);
+                CreateGridLine($"GridZ_{i}", new Vector3(i, 0.01f, 0f), new Vector3(0.025f, 0.01f, 12f), gridMat);
+            }
+        }
+
+        private void CreateGridLine(string name, Vector3 localPos, Vector3 scale, Material mat)
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            g.name = name;
+            g.transform.SetParent(rootObj.transform, false);
+            g.transform.localPosition = localPos;
+            g.transform.localScale = scale;
+            Destroy(g.GetComponent<Collider>());
+            var r = g.GetComponent<Renderer>();
+            r.material = mat;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        private void BuildInteriorLighting()
+        {
+            // Soft interior point light per floor so VR Hand, targets & fire are crystal-clear inside
+            for (int f = 1; f <= 3; f++)
+            {
+                var lObj = new GameObject($"FloorLight_{f}");
+                lObj.transform.SetParent(rootObj.transform, false);
+                lObj.transform.localPosition = new Vector3(0f, (f - 1) * FloorHeight + 1.85f, 0f);
+                var l = lObj.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.color = new Color(0.75f, 0.92f, 1.0f);
+                l.range = 8.5f;
+                l.intensity = 2.6f;
+            }
+        }
+
         private void Build3StoryBuilding()
         {
-            var slabMat = new Material(litShader) { color = new Color(0.12f, 0.16f, 0.23f, 0.95f) };
-            var stairMat = new Material(litShader) { color = new Color(0.20f, 0.25f, 0.33f) };
-            var partMat = new Material(litShader) { color = new Color(0.14f, 0.19f, 0.27f) };
+            var slabMat = new Material(litShader) { color = new Color(0.14f, 0.19f, 0.27f, 1f) };
+            var stairMat = new Material(litShader) { color = new Color(0.24f, 0.30f, 0.40f) };
+            var partMat = CreateTranslucentGlassMaterial(new Color(0.14f, 0.20f, 0.30f, 0.38f));
 
             for (int f = 0; f <= 3; f++)
             {
@@ -174,8 +281,10 @@ namespace HoloBridge.SpacePeel
                     partition.name = $"Partition_F{f + 1}";
                     partition.transform.SetParent(rootObj.transform, false);
                     partition.transform.localPosition = new Vector3(-0.6f, y + FloorHeight * 0.5f, -0.8f);
-                    partition.transform.localScale = new Vector3(0.1f, FloorHeight - 0.16f, 3.4f);
-                    partition.GetComponent<Renderer>().material = partMat;
+                    partition.transform.localScale = new Vector3(0.08f, FloorHeight - 0.16f, 3.4f);
+                    var pr = partition.GetComponent<Renderer>();
+                    pr.material = partMat;
+                    pr.shadowCastingMode = ShadowCastingMode.Off;
 
                     var stair = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     stair.name = $"Stair_F{f + 1}";
@@ -187,12 +296,9 @@ namespace HoloBridge.SpacePeel
                 }
             }
 
-            // 12 Bottom-Pivoted Hinged Outer Walls
-            var wallGlassMat = new Material(litShader);
-            wallGlassMat.color = new Color(0.09f, 0.13f, 0.20f, 0.88f);
-            if (wallGlassMat.HasProperty("_Surface")) wallGlassMat.SetFloat("_Surface", 1f);
-            if (wallGlassMat.HasProperty("_Metallic")) wallGlassMat.SetFloat("_Metallic", 0.45f);
-            if (wallGlassMat.HasProperty("_Smoothness")) wallGlassMat.SetFloat("_Smoothness", 0.75f);
+            // 12 Translucent Dark-Slate Glass Outer Walls (alpha 0.42) + Bright Cyan Edge Frames
+            var wallGlassMat = CreateTranslucentGlassMaterial(new Color(0.07f, 0.12f, 0.20f, 0.42f));
+            var edgeMat = new Material(unlitShader) { color = new Color(0.0f, 0.94f, 1.0f, 0.95f) };
 
             var sideConfigs = new (string key, Vector3 pos, float rotY, Vector3 axis, float sign)[]
             {
@@ -216,11 +322,27 @@ namespace HoloBridge.SpacePeel
                     panel.transform.SetParent(hinge, false);
                     panel.transform.localPosition = new Vector3(0f, FloorHeight * 0.5f, 0f);
                     panel.transform.localRotation = Quaternion.Euler(0f, s.rotY, 0f);
-                    panel.transform.localScale = new Vector3(BuildingSize, FloorHeight - 0.04f, 0.08f);
+                    panel.transform.localScale = new Vector3(BuildingSize, FloorHeight - 0.04f, 0.06f);
 
                     var r = panel.GetComponent<Renderer>();
                     r.material = wallGlassMat;
                     r.shadowCastingMode = ShadowCastingMode.Off;
+
+                    // Bright Cyan Wireframe Perimeter Highlight
+                    var lr = panel.AddComponent<LineRenderer>();
+                    lr.useWorldSpace = false;
+                    lr.loop = true;
+                    lr.startWidth = 0.03f;
+                    lr.endWidth = 0.03f;
+                    lr.material = edgeMat;
+                    lr.positionCount = 4;
+                    lr.SetPositions(new Vector3[]
+                    {
+                        new Vector3(-0.5f, -0.5f, -0.55f),
+                        new Vector3( 0.5f, -0.5f, -0.55f),
+                        new Vector3( 0.5f,  0.5f, -0.55f),
+                        new Vector3(-0.5f,  0.5f, -0.55f)
+                    });
 
                     walls.Add(new WallEntry
                     {
@@ -254,10 +376,10 @@ namespace HoloBridge.SpacePeel
                 go.name = $"Target_{sp.id}";
                 go.transform.SetParent(rootObj.transform, false);
                 go.transform.localPosition = sp.pos;
-                go.transform.localScale = Vector3.one * 0.45f;
-
-                var mat = new Material(unlitShader) { color = sp.col };
-                go.GetComponent<Renderer>().material = mat;
+                go.transform.localScale = Vector3.one * 0.48f;
+                var r = go.GetComponent<Renderer>();
+                r.material = new Material(unlitShader) { color = sp.col };
+                r.shadowCastingMode = ShadowCastingMode.Off;
 
                 targets.Add(new TargetEntry
                 {
@@ -281,8 +403,8 @@ namespace HoloBridge.SpacePeel
                 (3, 1.6f, -0.6f, 9.0f), (3, 0.0f, -1.8f, 9.5f)
             };
 
-            var fireMat = new Material(unlitShader) { color = new Color(1.0f, 0.28f, 0.0f) };
-            var smokeMat = new Material(unlitShader) { color = new Color(0.13f, 0.15f, 0.19f, 0.6f) };
+            var fireMat = new Material(unlitShader) { color = new Color(1.0f, 0.30f, 0.0f) };
+            var smokeMat = CreateTranslucentGlassMaterial(new Color(0.14f, 0.16f, 0.20f, 0.55f));
 
             for (int i = 0; i < nodesSpec.Length; i++)
             {
@@ -296,7 +418,7 @@ namespace HoloBridge.SpacePeel
                 var core = GameObject.CreatePrimitive(PrimitiveType.Capsule);
                 core.transform.SetParent(grp.transform, false);
                 core.transform.localPosition = new Vector3(0f, 0.55f, 0f);
-                core.transform.localScale = new Vector3(0.65f, 0.65f, 0.65f);
+                core.transform.localScale = new Vector3(0.68f, 0.68f, 0.68f);
                 Destroy(core.GetComponent<Collider>());
                 var cr = core.GetComponent<Renderer>();
                 cr.material = fireMat;
@@ -330,16 +452,18 @@ namespace HoloBridge.SpacePeel
             handGo.name = "VR_TrackedHand";
             handGo.transform.SetParent(rootObj.transform, false);
             handGo.transform.localPosition = vrHandLocalPos;
-            handGo.transform.localScale = Vector3.one * 0.36f;
+            handGo.transform.localScale = Vector3.one * 0.42f;
             Destroy(handGo.GetComponent<Collider>());
-            handGo.GetComponent<Renderer>().material = new Material(unlitShader) { color = new Color(0.0f, 0.94f, 1.0f) };
+            var hr = handGo.GetComponent<Renderer>();
+            hr.material = new Material(unlitShader) { color = new Color(0.0f, 0.94f, 1.0f) };
+            hr.shadowCastingMode = ShadowCastingMode.Off;
             vrHandTransform = handGo.transform;
 
             var laserGo = new GameObject("PartnerContext_LaserBeam");
             laserGo.transform.SetParent(rootObj.transform, false);
             laserLine = laserGo.AddComponent<LineRenderer>();
-            laserLine.startWidth = 0.04f;
-            laserLine.endWidth = 0.04f;
+            laserLine.startWidth = 0.05f;
+            laserLine.endWidth = 0.05f;
             laserLine.positionCount = 2;
             laserLine.material = new Material(unlitShader) { color = new Color(0.0f, 0.94f, 1.0f) };
             laserLine.enabled = false;
@@ -354,8 +478,8 @@ namespace HoloBridge.SpacePeel
             ghostBarrierObj.transform.localScale = new Vector3(2.8f, 2.0f, 0.16f);
             Destroy(ghostBarrierObj.GetComponent<Collider>());
 
-            ghostPendingMat = new Material(unlitShader) { color = new Color(0.0f, 0.94f, 1.0f, 0.45f) };
-            ghostCommittedMat = new Material(unlitShader) { color = new Color(0.0f, 1.0f, 0.62f, 0.65f) };
+            ghostPendingMat = CreateTranslucentGlassMaterial(new Color(0.0f, 0.94f, 1.0f, 0.42f));
+            ghostCommittedMat = CreateTranslucentGlassMaterial(new Color(0.0f, 1.0f, 0.62f, 0.65f));
 
             ghostBarrierRenderer = ghostBarrierObj.GetComponent<Renderer>();
             ghostBarrierRenderer.material = ghostPendingMat;
@@ -370,8 +494,16 @@ namespace HoloBridge.SpacePeel
                 isSpacePeelModeActive = !isSpacePeelModeActive;
                 ApplyModeVisibility();
             }
-
             if (!isSpacePeelModeActive) return;
+
+            // Solo Dual-View Toggle (Commander Overview <-> VR Responder Close-Up)
+            if (Input.GetKeyDown(KeyCode.Tab))
+            {
+                ToggleSoloViewMode();
+            }
+
+            // Right-Click Orbit + Scroll Zoom for clear Unity Editor / Standalone inspection
+            HandleSoloCameraOrbit();
 
             // VR Hand Movement (W/A/S/D/Q/E)
             float step = 2.8f * Time.deltaTime;
@@ -386,8 +518,8 @@ namespace HoloBridge.SpacePeel
 
             if (Input.GetKeyDown(KeyCode.Space)) AcceptRoute();
 
-            // Commander Mouse Click -> PCDD + Space-Peel 105° Wall Unfold
-            if (Input.GetMouseButtonDown(0) && Camera.main != null && !IsPointerOverBottomHUD())
+            // Commander Click -> PCDD + Space-Peel 105° Wall Unfold
+            if (Input.GetMouseButtonDown(0) && Camera.main != null && !IsPointerOverHUD())
             {
                 Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
                 if (Physics.Raycast(ray, out _, 100f))
@@ -410,7 +542,7 @@ namespace HoloBridge.SpacePeel
             {
                 if (!fn.group.activeSelf) continue;
                 float pulse = 0.88f + Mathf.Sin(t * 11f + fn.phase) * 0.16f;
-                fn.core.localScale = new Vector3(0.65f * pulse, 0.65f * (0.9f + Mathf.Cos(t * 14f + fn.phase) * 0.22f), 0.65f * pulse);
+                fn.core.localScale = new Vector3(0.68f * pulse, 0.68f * (0.9f + Mathf.Cos(t * 14f + fn.phase) * 0.22f), 0.68f * pulse);
                 fn.smoke.localPosition = new Vector3(0f, 1.35f + ((t * 0.4f + fn.phase) % 0.65f), 0f);
             }
 
@@ -427,11 +559,58 @@ namespace HoloBridge.SpacePeel
                     pulseRings.RemoveAt(i);
                 }
             }
+
+            if (bannerTimer > 0f) bannerTimer -= Time.deltaTime;
         }
 
-        private bool IsPointerOverBottomHUD()
+        private void HandleSoloCameraOrbit()
         {
-            return Input.mousePosition.y < 185f;
+            if (Camera.main == null) return;
+            bool changed = false;
+            if (Input.GetMouseButton(1))
+            {
+                orbitYaw += Input.GetAxis("Mouse X") * 3.5f;
+                orbitPitch = Mathf.Clamp(orbitPitch - Input.GetAxis("Mouse Y") * 3.0f, 5f, 75f);
+                changed = true;
+            }
+            float scroll = Input.GetAxis("Mouse ScrollWheel");
+            if (Mathf.Abs(scroll) > 0.001f)
+            {
+                orbitDistance = Mathf.Clamp(orbitDistance - scroll * 5f, 5.5f, 22f);
+                changed = true;
+            }
+            if (changed) UpdateSoloCamera();
+        }
+
+        private void UpdateSoloCamera()
+        {
+            if (Camera.main == null) return;
+            Vector3 pivot = buildingOrigin + new Vector3(0f, 3.2f, 0f);
+            Quaternion rot = Quaternion.Euler(orbitPitch, orbitYaw, 0f);
+            Camera.main.transform.position = pivot + rot * new Vector3(0f, 0f, -orbitDistance);
+            Camera.main.transform.LookAt(pivot);
+        }
+
+        public void ToggleSoloViewMode()
+        {
+            isVRViewMode = !isVRViewMode;
+            orbitYaw = isVRViewMode ? -35f : 32f;
+            orbitPitch = isVRViewMode ? 18f : 24f;
+            orbitDistance = isVRViewMode ? 9.5f : 12.5f;
+            UpdateSoloCamera();
+            SetBanner(isVRViewMode ? "🥽 Switched to VR Responder View [Tab]" : "🖥️ Switched to Commander Overview [Tab]", new Color(0f, 0.94f, 1f));
+        }
+
+        private bool IsPointerOverHUD()
+        {
+            return Input.mousePosition.y < 175f || Input.mousePosition.y > Screen.height - 55f;
+        }
+
+        private void SetBanner(string msg, Color col)
+        {
+            statusBannerText = msg;
+            statusBannerColor = col;
+            bannerTimer = 5f;
         }
 
         private void SelectClosestTargetByPCDD(Ray ray)
@@ -458,13 +637,12 @@ namespace HoloBridge.SpacePeel
                 selectedTargetId = best.id;
                 peeledWallIds.Clear();
 
-                // Peel camera-facing wall of target's floor + any ray-intersected walls
-                Vector3 camPos = Camera.main.transform.position;
-                Vector3 relCam = camPos - rootObj.transform.position;
+                Vector3 relCam = Camera.main.transform.position - rootObj.transform.position;
                 string facing = (Mathf.Abs(relCam.x) > Mathf.Abs(relCam.z))
                     ? (relCam.x >= 0f ? "east" : "west")
                     : (relCam.z >= 0f ? "south" : "north");
                 peeledWallIds.Add($"F{best.floor}_{facing}");
+                SetBanner($"🔓 Space-Peeled Floor {best.floor} → {best.label}", new Color(0f, 0.94f, 1f));
                 SyncStateVisuals();
             }
         }
@@ -485,6 +663,7 @@ namespace HoloBridge.SpacePeel
                 ghostCommitted = false;
                 var tObj = targets.Find(t => t.id == selectedTargetId);
                 ghostLocalPos = new Vector3(0f, tObj != null ? tObj.transform.localPosition.y : 3.2f, 0f);
+                SetBanner("🛡️ Ghost Barrier Active — Position & Press [Accept Route]", new Color(0f, 0.94f, 1f));
             }
             SyncStateVisuals();
         }
@@ -504,18 +683,17 @@ namespace HoloBridge.SpacePeel
             if (!ghostActive || ghostCommitted) return;
             ghostCommitted = true;
             blockedFloorFrom = Mathf.Clamp(Mathf.FloorToInt(ghostLocalPos.y / FloorHeight) + 1, 1, 3);
-            peeledWallIds.Clear(); // Fold all walls smoothly shut!
+            peeledWallIds.Clear(); // Fold walls smoothly shut!
 
-            // Expanding emerald pulse ring
             var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             ring.transform.SetParent(rootObj.transform, false);
             ring.transform.localPosition = ghostLocalPos;
             ring.transform.localScale = new Vector3(1f, 0.05f, 1f);
             Destroy(ring.GetComponent<Collider>());
-            var mat = new Material(unlitShader) { color = new Color(0.0f, 1.0f, 0.62f, 0.85f) };
-            ring.GetComponent<Renderer>().material = mat;
-            pulseRings.Add(new PulseRingEntry { go = ring, mat = mat, age = 0f });
+            ring.GetComponent<Renderer>().material = new Material(unlitShader) { color = new Color(0.0f, 1.0f, 0.62f, 0.85f) };
+            pulseRings.Add(new PulseRingEntry { go = ring, age = 0f });
 
+            SetBanner("✅ Route Committed — Fire Spread Blocked!", new Color(0.0f, 1.0f, 0.62f));
             SyncStateVisuals();
         }
 
@@ -524,6 +702,7 @@ namespace HoloBridge.SpacePeel
             ghostActive = false;
             ghostCommitted = false;
             peeledWallIds.Clear();
+            SetBanner("✕ Route Rejected — Walls Folded Shut", new Color(1.0f, 0.45f, 0.3f));
             SyncStateVisuals();
         }
 
@@ -536,6 +715,7 @@ namespace HoloBridge.SpacePeel
             ghostActive = false;
             ghostCommitted = false;
             blockedFloorFrom = null;
+            SetBanner("↺ Simulation Reset — Scrub Time or Click Building", new Color(0f, 0.94f, 1f));
             SyncStateVisuals();
         }
 
@@ -547,7 +727,7 @@ namespace HoloBridge.SpacePeel
             foreach (var t in targets)
             {
                 bool sel = t.id == selectedTargetId;
-                t.transform.localScale = Vector3.one * (sel ? 0.62f : 0.45f);
+                t.transform.localScale = Vector3.one * (sel ? 0.65f : 0.48f);
                 if (sel) activeTarget = t;
             }
 
@@ -587,7 +767,7 @@ namespace HoloBridge.SpacePeel
         {
             if (!isSpacePeelModeActive)
             {
-                if (GUI.Button(new Rect(16f, Screen.height - 46f, 210f, 32f), "🔥 Switch to Space-Peel [F2]"))
+                if (GUI.Button(new Rect(16f, Screen.height - 46f, 220f, 32f), "🔥 Switch to Space-Peel [F2]"))
                 {
                     isSpacePeelModeActive = true;
                     ApplyModeVisibility();
@@ -595,26 +775,60 @@ namespace HoloBridge.SpacePeel
                 return;
             }
 
-            float w = Mathf.Min(720f, Screen.width - 24f);
-            float h = 155f;
-            float x = (Screen.width - w) * 0.5f;
-            float y = Screen.height - h - 12f;
-
-            GUI.backgroundColor = new Color(0.05f, 0.08f, 0.14f, 0.94f);
-            GUILayout.BeginArea(new Rect(x, y, w, h), GUI.skin.box);
+            // 1. Top-Center Non-Overlapping Status & Confirmation Banner
+            float topW = Mathf.Min(680f, Screen.width - 32f);
+            float topX = (Screen.width - topW) * 0.5f;
+            GUI.backgroundColor = new Color(0.04f, 0.07f, 0.12f, 0.92f);
+            GUILayout.BeginArea(new Rect(topX, 10f, topW, 44f), GUI.skin.box);
             GUI.backgroundColor = Color.white;
-
             GUILayout.BeginHorizontal();
+            GUI.color = statusBannerColor;
+            GUILayout.Label($"<b>{statusBannerText}</b>");
+            GUI.color = Color.white;
+            if (GUILayout.Button(isVRViewMode ? "🎥 VR View [Tab]" : "🎥 Cmd View [Tab]", GUILayout.Width(130), GUILayout.Height(24)))
+                ToggleSoloViewMode();
+            if (GUILayout.Button("↺ Reset", GUILayout.Width(65), GUILayout.Height(24)))
+                ResetSim();
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
+
+            // 2. Bottom-Left Non-Overlapping VR RESPONDER Panel
+            float leftW = 330f;
+            float leftH = 148f;
+            GUI.backgroundColor = new Color(0.04f, 0.07f, 0.12f, 0.92f);
+            GUILayout.BeginArea(new Rect(14f, Screen.height - leftH - 12f, leftW, leftH), GUI.skin.box);
+            GUI.backgroundColor = Color.white;
             var tObj = targets.Find(t => t.id == selectedTargetId);
-            GUILayout.Label($"<b>🔥 SPACE-PEEL 4D</b> | 🎯 {(tObj != null ? tObj.label : "Click building")} | 🔥 Fire: {activeFireCount}/15 | ⏱️ t=+{futureTime:F1}m");
-            if (GUILayout.Button("🚀 Aero Mode [F2]", GUILayout.Width(125), GUILayout.Height(22)))
-            {
-                isSpacePeelModeActive = false;
-                ApplyModeVisibility();
-            }
-            if (GUILayout.Button("↺ Reset", GUILayout.Width(65), GUILayout.Height(22))) ResetSim();
+            GUILayout.Label($"<b>🥽 VR RESPONDER</b> | 🎯 {(tObj != null ? tObj.label : "None")}");
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("◀ A", GUILayout.Width(46))) MoveVRHand(new Vector3(-0.35f, 0, 0));
+            if (GUILayout.Button("▲ W", GUILayout.Width(46))) MoveVRHand(new Vector3(0, 0, -0.35f));
+            if (GUILayout.Button("▼ S", GUILayout.Width(46))) MoveVRHand(new Vector3(0, 0, 0.35f));
+            if (GUILayout.Button("▶ D", GUILayout.Width(46))) MoveVRHand(new Vector3(0.35f, 0, 0));
+            if (GUILayout.Button("⬆ E", GUILayout.Width(46))) MoveVRHand(new Vector3(0, 0.35f, 0));
+            if (GUILayout.Button("⬇ Q", GUILayout.Width(46))) MoveVRHand(new Vector3(0, -0.35f, 0));
             GUILayout.EndHorizontal();
 
+            GUILayout.Space(6);
+            GUILayout.BeginHorizontal();
+            GUI.backgroundColor = new Color(0.0f, 1.0f, 0.62f);
+            GUI.enabled = ghostActive && !ghostCommitted;
+            if (GUILayout.Button("✓ Accept Route [Space]", GUILayout.Height(30))) AcceptRoute();
+            GUI.backgroundColor = new Color(1.0f, 0.35f, 0.25f);
+            if (GUILayout.Button("✕ Reject", GUILayout.Width(80), GUILayout.Height(30))) RejectRoute();
+            GUI.enabled = true;
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+            GUILayout.Label("<size=10><color=#94a3b8>Right-Drag: Orbit • Scroll: Zoom • F2: Aero Mode</color></size>");
+            GUILayout.EndArea();
+
+            // 3. Bottom-Right Non-Overlapping COMMANDER Panel
+            float rightW = 350f;
+            float rightH = 148f;
+            GUI.backgroundColor = new Color(0.04f, 0.07f, 0.12f, 0.92f);
+            GUILayout.BeginArea(new Rect(Screen.width - rightW - 14f, Screen.height - rightH - 12f, rightW, rightH), GUI.skin.box);
+            GUI.backgroundColor = Color.white;
+            GUILayout.Label($"<b>🖥️ COMMANDER</b> | ⏱️ t=+{futureTime:F1} min | 🔥 Fire: {activeFireCount}/15");
             float newT = GUILayout.HorizontalSlider(futureTime, 0f, 10f);
             if (Mathf.Abs(newT - futureTime) > 0.01f)
             {
@@ -622,36 +836,23 @@ namespace HoloBridge.SpacePeel
                 SyncStateVisuals();
             }
 
+            GUILayout.Space(4);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("◀ A", GUILayout.Width(45))) MoveVRHand(new Vector3(-0.35f, 0, 0));
-            if (GUILayout.Button("▶ D", GUILayout.Width(45))) MoveVRHand(new Vector3(0.35f, 0, 0));
-            if (GUILayout.Button("▲ W", GUILayout.Width(45))) MoveVRHand(new Vector3(0, 0, -0.35f));
-            if (GUILayout.Button("▼ S", GUILayout.Width(45))) MoveVRHand(new Vector3(0, 0, 0.35f));
-            if (GUILayout.Button("⬆ E", GUILayout.Width(45))) MoveVRHand(new Vector3(0, 0.35f, 0));
-            if (GUILayout.Button("⬇ Q", GUILayout.Width(45))) MoveVRHand(new Vector3(0, -0.35f, 0));
-
-            GUI.backgroundColor = new Color(0f, 0.9f, 1f);
-            if (GUILayout.Button(ghostActive ? "🛡️ Ghost: ON" : "🛡️ Ghost Barrier")) ToggleGhostBarrier();
-
-            GUI.backgroundColor = new Color(0f, 1f, 0.6f);
-            GUI.enabled = ghostActive && !ghostCommitted;
-            if (GUILayout.Button("✓ Accept [Space]")) AcceptRoute();
-            if (GUILayout.Button("✕ Reject")) RejectRoute();
-            GUI.enabled = true;
+            GUI.backgroundColor = new Color(0.0f, 0.94f, 1.0f);
+            string ghostLabel = ghostCommitted ? "🛡️ Route Locked (New)" : (ghostActive ? "🛡️ Ghost: ON" : "🛡️ Spawn Ghost Barrier");
+            if (GUILayout.Button(ghostLabel, GUILayout.Height(28))) ToggleGhostBarrier();
             GUI.backgroundColor = Color.white;
             GUILayout.EndHorizontal();
 
-            if (ghostActive)
+            if (ghostActive && !ghostCommitted)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Nudge Barrier:");
                 if (GUILayout.Button("⬆ Up")) NudgeGhost(new Vector3(0, 0.4f, 0));
                 if (GUILayout.Button("⬇ Down")) NudgeGhost(new Vector3(0, -0.4f, 0));
                 if (GUILayout.Button("◀ Left")) NudgeGhost(new Vector3(-0.4f, 0, 0));
                 if (GUILayout.Button("▶ Right")) NudgeGhost(new Vector3(0.4f, 0, 0));
                 GUILayout.EndHorizontal();
             }
-
             GUILayout.EndArea();
         }
     }
