@@ -28,6 +28,18 @@ const timeSlider = document.getElementById('timeSlider');
 const btnAccept = document.getElementById('btnAccept');
 const btnReject = document.getElementById('btnReject');
 const btnGhost = document.getElementById('btnGhost');
+const toastBanner = document.getElementById('toastBanner');
+let toastTimeout = null;
+
+function showToast(msg, isReject = false) {
+  if (!toastBanner) return;
+  toastBanner.innerText = msg;
+  toastBanner.style.borderColor = isReject ? 'var(--danger)' : 'var(--emerald)';
+  toastBanner.style.color = isReject ? '#ff7b54' : 'var(--emerald)';
+  toastBanner.classList.add('show');
+  if (toastTimeout) clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => toastBanner.classList.remove('show'), 3800);
+}
 
 const sync = new HoloSync((state, transportMode) => {
   if (syncBadge) syncBadge.innerText = `Sync: ${transportMode}`;
@@ -51,7 +63,7 @@ const sync = new HoloSync((state, transportMode) => {
   if (btnAccept) btnAccept.disabled = !hasPendingGhost;
   if (btnReject) btnReject.disabled = !hasPendingGhost;
   if (btnGhost) {
-    btnGhost.innerText = state.ghostBarrier?.active ? '🛡️ Ghost Barrier: ON' : '🛡️ Spawn Ghost Barrier';
+    btnGhost.innerText = hasPendingGhost ? '🛡️ Ghost Barrier: ON' : '🛡️ Spawn Ghost Barrier';
   }
 });
 
@@ -148,7 +160,7 @@ window.moveVRHand = function moveVRHand(dx, dy, dz) {
 
 window.toggleGhostBarrier = function toggleGhostBarrier() {
   const cur = sync.state.ghostBarrier;
-  if (cur.active) {
+  if (cur.active && cur.status === 'pending') {
     sync.patch({ ghostBarrier: { ...cur, active: false } });
   } else {
     const tObj = (sceneCmd || sceneVR)?.targets.find((t) => t.id === sync.state.selectedTargetId);
@@ -186,6 +198,7 @@ window.acceptRoute = function acceptRoute() {
     blockedFloorFrom: barrierFloor,
     peeledWallIds: [] // Re-fold all walls smoothly shut
   });
+  showToast('✅ Route Committed — Fire Spread Blocked!');
 };
 
 window.rejectRoute = function rejectRoute() {
@@ -193,6 +206,7 @@ window.rejectRoute = function rejectRoute() {
     ghostBarrier: { ...sync.state.ghostBarrier, active: false, status: 'rejected' },
     peeledWallIds: []
   });
+  showToast('✕ Route Rejected — Walls Folded Shut', true);
 };
 
 window.resetSim = function resetSim() {
@@ -268,4 +282,14 @@ function ensureRenderLoop(mode) {
     };
     rafId = requestAnimationFrame(loop);
   }
+}
+
+// Auto-launch via URL query param (?mode=split | ?mode=desktop | ?mode=commander | ?mode=vr)
+const urlMode = new URLSearchParams(window.location.search).get('mode')?.toLowerCase();
+if (urlMode === 'split') {
+  window.launchMode('split');
+} else if (urlMode === 'desktop' || urlMode === 'commander') {
+  window.launchMode('commander');
+} else if (urlMode === 'vr') {
+  window.launchMode('vr');
 }

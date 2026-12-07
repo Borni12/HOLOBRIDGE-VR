@@ -107,3 +107,12 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# AI Agent / Scratch & Local Video Artifacts
+.gemini/
+.antigravityrules
+.agentignore
+antigravity_specs/
+_Archive/docs/antigravity_specs/
+videos/*.mp4
+node_modules/

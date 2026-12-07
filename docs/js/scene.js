@@ -51,6 +51,13 @@ export class HoloBridgeScene {
     const fillLight = new THREE.PointLight(0x38bdf8, 1.2, 24);
     fillLight.position.set(0, 6, 6);
     this.scene.add(fillLight);
+
+    // Soft interior floor lights so VR Hand, Fire/Smoke & Barrier are clearly visible inside
+    for (let f = 1; f <= 3; f++) {
+      const floorLight = new THREE.PointLight(0xbbeeff, 1.8, 9.5);
+      floorLight.position.set(0, (f - 1) * FLOOR_HEIGHT + 1.85, 0);
+      this.scene.add(floorLight);
+    }
   }
 
   _buildEnvironment() {
@@ -109,10 +116,11 @@ export class HoloBridgeScene {
       metalness: 0.45,
       roughness: 0.25,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.42,
+      depthWrite: false,
       side: THREE.DoubleSide
     });
-    const edgeMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 });
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.92 });
 
     const sides = [
       { key: 'north', pos: [0, 0, -HALF], rotY: 0, axis: 'x', sign: -1 },
