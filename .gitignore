@@ -114,5 +114,5 @@ InitTestScene*.unity*
 .agentignore
 antigravity_specs/
 _Archive/docs/antigravity_specs/
-videos/*.mp4
+/videos/*.mp4
 node_modules/

@@ -4,7 +4,7 @@
 [![Live Interactive Demo](https://img.shields.io/badge/Live%20Interactive%20Demo-Launch%20Now-00f0ff?style=for-the-badge&logo=three.js&logoColor=white)](https://borni12.github.io/HOLOBRIDGE-VR/)
 
 **🌐 Live Demo URL:** **https://borni12.github.io/HOLOBRIDGE-VR/**  
-**🎬 Walkthrough Videos (English & Bangla):** **https://borni12.github.io/HOLOBRIDGE-VR/videos.html**  
+**🎬 Walkthrough Video (English):** **https://borni12.github.io/HOLOBRIDGE-VR/videos.html**  
 **📄 IEEE VGTC 2-Page Paper:** [`paper/HoloBridge_3DUI_2027.tex`](paper/HoloBridge_3DUI_2027.tex)
 
 ---
