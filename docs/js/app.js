@@ -256,12 +256,12 @@ function renderTick() {
   if (sceneVR && !paneVR.classList.contains('hidden')) {
     controlsVR?.update();
     sceneVR.update(dt, elapsed);
-    sceneVR.renderer.render(sceneVR.scene, sceneVR.camera);
+    sceneVR.render();
   }
   if (sceneCmd && !paneCmd.classList.contains('hidden')) {
     controlsCmd?.update();
     sceneCmd.update(dt, elapsed);
-    sceneCmd.renderer.render(sceneCmd.scene, sceneCmd.camera);
+    sceneCmd.render();
   }
 }
 

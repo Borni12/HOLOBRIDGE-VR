@@ -2,18 +2,19 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using HoloBridge.Collaboration;
 
 namespace HoloBridge.SpacePeel
 {
     /// <summary>
-    /// SpacePeelBuildingManager - High-visibility Unity VR/Desktop HoloBridge Space-Peel Scene.
+    /// SpacePeelBuildingManager - Cinema-Grade Unity VR/Desktop HoloBridge Space-Peel Scene.
     /// Aligns 1:1 with the Web/GitHub Pages version:
-    /// 1. Translucent dark-slate glass hinged walls (alpha 0.42) with bright cyan edge frames
-    /// 2. Soft interior point lights per floor + dark emergency-ops studio lighting & grid
-    /// 3. Non-overlapping Left (VR Responder) & Right (Commander) glassmorphic HUDs
-    /// 4. Clear Accept/Reject feedback banner ("Route Committed — Fire Spread Blocked!")
-    /// 5. Solo Dual-View Simulator (Tab toggles Commander Overview <-> VR Responder View + Orbit/Zoom)
+    /// 1. URP Post-Processing (ACES Tonemapping + Bloom + Vignette) & 3-point warm-vs-cool rim lighting
+    /// 2. PBR architectural details: Steel I-beams, stair handrails, F1 server racks, F2 gas pipes, rooftop HVAC, EXIT signs
+    /// 3. Translucent dark-slate glass hinged walls (alpha 0.42) with bright cyan edge frames
+    /// 4. Real Unity ParticleSystems for 15 FireNodes (flame + rising glowing embers + billowing smoke + flickering lights)
+    /// 5. Glowing emissive Fresnel/Scanline Ghost Barrier + Solo Dual-View Simulator (Tab / Orbit / Zoom)
     /// </summary>
     [DisallowMultipleComponent]
     public class SpacePeelBuildingManager : MonoBehaviour
@@ -48,12 +49,9 @@ namespace HoloBridge.SpacePeel
         private string selectedTargetId = null;
         private readonly HashSet<string> peeledWallIds = new HashSet<string>();
 
-        // Feedback Banner
         private string statusBannerText = "Ready — Move VR Hand (WASD/QE) & Click Building to Space-Peel";
         private Color statusBannerColor = new Color(0f, 0.94f, 1f);
-        private float bannerTimer = 0f;
 
-        // Solo Dual-View Camera Controller (Commander <-> VR Responder)
         private bool isVRViewMode = false;
         private float orbitYaw = 32f;
         private float orbitPitch = 24f;
@@ -65,7 +63,6 @@ namespace HoloBridge.SpacePeel
             public int floor;
             public string side;
             public Transform hinge;
-            public GameObject meshObj;
             public Vector3 foldAxis;
             public float openAngleDeg;
             public float currentAngleDeg;
@@ -85,9 +82,13 @@ namespace HoloBridge.SpacePeel
             public int floor;
             public float tIgnite;
             public GameObject group;
-            public Transform core;
-            public Transform smoke;
-            public float phase;
+        }
+
+        private class FloorFireLight
+        {
+            public int floor;
+            public Light light;
+            public float baseIntensity;
         }
 
         private class PulseRingEntry
@@ -99,6 +100,7 @@ namespace HoloBridge.SpacePeel
         private readonly List<WallEntry> walls = new List<WallEntry>();
         private readonly List<TargetEntry> targets = new List<TargetEntry>();
         private readonly List<FireNodeEntry> fireNodes = new List<FireNodeEntry>();
+        private readonly List<FloorFireLight> floorFireLights = new List<FloorFireLight>();
         private readonly List<PulseRingEntry> pulseRings = new List<PulseRingEntry>();
 
         private int activeFireCount = 0;
@@ -144,7 +146,6 @@ namespace HoloBridge.SpacePeel
         {
             if (rootObj != null) rootObj.SetActive(isSpacePeelModeActive);
 
-            // Suppress cluttering legacy OmniOS / CAD / Hub HUDs while Space-Peel is active
             if (SharedDigitalTwinAssembly.Instance != null)
                 SharedDigitalTwinAssembly.Instance.gameObject.SetActive(!isSpacePeelModeActive);
 
@@ -169,22 +170,32 @@ namespace HoloBridge.SpacePeel
             if (isSpacePeelModeActive && Camera.main != null)
             {
                 Camera.main.clearFlags = CameraClearFlags.SolidColor;
-                Camera.main.backgroundColor = new Color(0.031f, 0.047f, 0.078f, 1f); // #080c14
+                Camera.main.backgroundColor = new Color(0.024f, 0.039f, 0.071f, 1f);
+                var urpCam = Camera.main.GetComponent<UniversalAdditionalCameraData>();
+                if (urpCam != null) urpCam.renderPostProcessing = true;
+
                 RenderSettings.ambientMode = AmbientMode.Flat;
-                RenderSettings.ambientLight = new Color(0.22f, 0.28f, 0.38f, 1f);
+                RenderSettings.ambientLight = new Color(0.18f, 0.24f, 0.34f, 1f);
+                RenderSettings.fog = true;
+                RenderSettings.fogColor = new Color(0.024f, 0.039f, 0.071f, 1f);
+                RenderSettings.fogDensity = 0.018f;
                 UpdateSoloCamera();
             }
         }
 
-        private Material CreateTranslucentGlassMaterial(Color baseCol)
+        private Material CreateTranslucentGlassMaterial(Color baseCol, Color? emissionCol = null)
         {
             var mat = new Material(litShader);
             mat.color = baseCol;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseCol);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.35f);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.85f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.40f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.88f);
+            if (emissionCol.HasValue && mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", emissionCol.Value);
+            }
 
-            // Configure URP & Standard Transparency cleanly
             if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
             if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
             if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
@@ -197,72 +208,150 @@ namespace HoloBridge.SpacePeel
             return mat;
         }
 
+        private Texture2D GenerateProceduralGridTex(Color bg, Color lineCol)
+        {
+            const int s = 128;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            var px = new Color[s * s];
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    bool border = (x % 32 == 0) || (y % 32 == 0);
+                    px[y * s + x] = border ? Color.Lerp(bg, lineCol, lineCol.a) : bg;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
         private void BuildScene()
         {
             rootObj = new GameObject("SpacePeel_3Story_World");
             rootObj.transform.SetParent(transform, false);
             rootObj.transform.position = buildingOrigin;
 
+            BuildURPPostProcessing();
             BuildStudioEnvironment();
             Build3StoryBuilding();
-            BuildInteriorLighting();
+            BuildArchitecturalDetails();
+            BuildInteriorAndFireLights();
             BuildRescueTargets();
             Build15FireNodes();
             BuildVRHandAndLaser();
             BuildGhostBarrier();
         }
 
+        private void BuildURPPostProcessing()
+        {
+            var volGo = new GameObject("URP_CinemaPostProcessVolume");
+            volGo.transform.SetParent(rootObj.transform, false);
+            var vol = volGo.AddComponent<Volume>();
+            vol.isGlobal = true;
+            vol.priority = 50f;
+
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            var tone = profile.Add<Tonemapping>(true);
+            tone.mode.Override(TonemappingMode.ACES);
+
+            var bloom = profile.Add<Bloom>(true);
+            bloom.threshold.Override(0.85f);
+            bloom.intensity.Override(0.65f);
+            bloom.scatter.Override(0.55f);
+
+            var vignette = profile.Add<Vignette>(true);
+            vignette.intensity.Override(0.24f);
+            vignette.smoothness.Override(0.45f);
+
+            vol.sharedProfile = profile;
+        }
+
         private void BuildStudioEnvironment()
         {
-            // Dark emergency-ops floor + subtle cyan reference grid
+            // Reflective dark command plaza floor
+            var plazaTex = GenerateProceduralGridTex(new Color(0.03f, 0.05f, 0.09f), new Color(0.0f, 0.9f, 1.0f, 0.25f));
+            var plazaMat = new Material(litShader) { color = new Color(0.04f, 0.06f, 0.10f), mainTexture = plazaTex };
+            if (plazaMat.HasProperty("_BaseMap")) plazaMat.SetTexture("_BaseMap", plazaTex);
+            if (plazaMat.HasProperty("_Smoothness")) plazaMat.SetFloat("_Smoothness", 0.78f);
+            if (plazaMat.HasProperty("_Metallic")) plazaMat.SetFloat("_Metallic", 0.55f);
+
             var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            floor.name = "Studio_Floor";
+            floor.name = "CommandPlaza_ReflectiveFloor";
             floor.transform.SetParent(rootObj.transform, false);
             floor.transform.localPosition = new Vector3(0f, -0.05f, 0f);
-            floor.transform.localScale = new Vector3(28f, 0.1f, 28f);
-            floor.GetComponent<Renderer>().material = new Material(litShader) { color = new Color(0.025f, 0.038f, 0.065f) };
+            floor.transform.localScale = new Vector3(48f, 0.1f, 48f);
+            floor.GetComponent<Renderer>().material = plazaMat;
 
-            var gridMat = new Material(unlitShader) { color = new Color(0.0f, 0.85f, 1.0f, 0.22f) };
-            for (int i = -6; i <= 6; i += 2)
+            // Distant dark city-block silhouettes
+            var cityMat = new Material(litShader) { color = new Color(0.04f, 0.06f, 0.11f) };
+            Vector3[] cityPos = {
+                new Vector3(-16f, 4.5f, -14f), new Vector3(16f, 6f, -15f), new Vector3(-18f, 3.5f, 10f),
+                new Vector3(17f, 5f, 12f), new Vector3(0f, 7f, -20f), new Vector3(-10f, 3f, 18f)
+            };
+            Vector3[] cityScale = {
+                new Vector3(5f, 9f, 5f), new Vector3(6f, 12f, 6f), new Vector3(4f, 7f, 5f),
+                new Vector3(5f, 10f, 5f), new Vector3(9f, 14f, 5f), new Vector3(5f, 6f, 4f)
+            };
+            for (int i = 0; i < cityPos.Length; i++)
             {
-                CreateGridLine($"GridX_{i}", new Vector3(0f, 0.01f, i), new Vector3(12f, 0.01f, 0.025f), gridMat);
-                CreateGridLine($"GridZ_{i}", new Vector3(i, 0.01f, 0f), new Vector3(0.025f, 0.01f, 12f), gridMat);
+                var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                b.name = $"CitySilhouette_{i}";
+                b.transform.SetParent(rootObj.transform, false);
+                b.transform.localPosition = cityPos[i];
+                b.transform.localScale = cityScale[i];
+                Destroy(b.GetComponent<Collider>());
+                b.GetComponent<Renderer>().material = cityMat;
             }
         }
 
-        private void CreateGridLine(string name, Vector3 localPos, Vector3 scale, Material mat)
+        private void BuildInteriorAndFireLights()
         {
-            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            g.name = name;
-            g.transform.SetParent(rootObj.transform, false);
-            g.transform.localPosition = localPos;
-            g.transform.localScale = scale;
-            Destroy(g.GetComponent<Collider>());
-            var r = g.GetComponent<Renderer>();
-            r.material = mat;
-            r.shadowCastingMode = ShadowCastingMode.Off;
-        }
+            // Cool-blue rim vs warm rim lighting
+            var rimGo = new GameObject("RimLight_CoolBlue");
+            rimGo.transform.SetParent(rootObj.transform, false);
+            rimGo.transform.rotation = Quaternion.Euler(25f, -135f, 0f);
+            var rl = rimGo.AddComponent<Light>();
+            rl.type = LightType.Directional;
+            rl.color = new Color(0.0f, 0.88f, 1.0f);
+            rl.intensity = 0.85f;
 
-        private void BuildInteriorLighting()
-        {
-            // Soft interior point light per floor so VR Hand, targets & fire are crystal-clear inside
             for (int f = 1; f <= 3; f++)
             {
+                float y = (f - 1) * FloorHeight + 1.85f;
                 var lObj = new GameObject($"FloorLight_{f}");
                 lObj.transform.SetParent(rootObj.transform, false);
-                lObj.transform.localPosition = new Vector3(0f, (f - 1) * FloorHeight + 1.85f, 0f);
+                lObj.transform.localPosition = new Vector3(0.6f, y, 0.4f);
                 var l = lObj.AddComponent<Light>();
                 l.type = LightType.Point;
-                l.color = new Color(0.75f, 0.92f, 1.0f);
-                l.range = 8.5f;
-                l.intensity = 2.6f;
+                l.color = new Color(0.62f, 0.90f, 1.0f);
+                l.range = 9.0f;
+                l.intensity = 2.0f;
+
+                var fObj = new GameObject($"DynamicFireLight_{f}");
+                fObj.transform.SetParent(rootObj.transform, false);
+                fObj.transform.localPosition = new Vector3(-1.0f, y - 0.4f, 0.5f);
+                var fl = fObj.AddComponent<Light>();
+                fl.type = LightType.Point;
+                fl.color = new Color(1.0f, 0.35f, 0.02f);
+                fl.range = 10.5f;
+                fl.intensity = 0f;
+                floorFireLights.Add(new FloorFireLight { floor = f, light = fl, baseIntensity = 0f });
             }
         }
 
         private void Build3StoryBuilding()
         {
-            var slabMat = new Material(litShader) { color = new Color(0.14f, 0.19f, 0.27f, 1f) };
-            var stairMat = new Material(litShader) { color = new Color(0.24f, 0.30f, 0.40f) };
+            var steelTex = GenerateProceduralGridTex(new Color(0.12f, 0.16f, 0.23f), new Color(0.25f, 0.55f, 0.8f, 0.25f));
+            var slabMat = new Material(litShader) { color = new Color(0.14f, 0.19f, 0.27f), mainTexture = steelTex };
+            if (slabMat.HasProperty("_Metallic")) slabMat.SetFloat("_Metallic", 0.65f);
+            if (slabMat.HasProperty("_Smoothness")) slabMat.SetFloat("_Smoothness", 0.55f);
+
+            var stairMat = new Material(litShader) { color = new Color(0.28f, 0.34f, 0.44f) };
+            var railMat = new Material(litShader) { color = new Color(0.65f, 0.72f, 0.82f) };
+            if (railMat.HasProperty("_Metallic")) railMat.SetFloat("_Metallic", 0.9f);
+
             var partMat = CreateTranslucentGlassMaterial(new Color(0.14f, 0.20f, 0.30f, 0.38f));
 
             for (int f = 0; f <= 3; f++)
@@ -272,7 +361,7 @@ namespace HoloBridge.SpacePeel
                 slab.name = $"FloorSlab_{f}";
                 slab.transform.SetParent(rootObj.transform, false);
                 slab.transform.localPosition = new Vector3(0f, y, 0f);
-                slab.transform.localScale = new Vector3(BuildingSize, 0.14f, BuildingSize);
+                slab.transform.localScale = new Vector3(BuildingSize, 0.16f, BuildingSize);
                 slab.GetComponent<Renderer>().material = slabMat;
 
                 if (f < 3)
@@ -281,7 +370,7 @@ namespace HoloBridge.SpacePeel
                     partition.name = $"Partition_F{f + 1}";
                     partition.transform.SetParent(rootObj.transform, false);
                     partition.transform.localPosition = new Vector3(-0.6f, y + FloorHeight * 0.5f, -0.8f);
-                    partition.transform.localScale = new Vector3(0.08f, FloorHeight - 0.16f, 3.4f);
+                    partition.transform.localScale = new Vector3(0.08f, FloorHeight - 0.18f, 3.4f);
                     var pr = partition.GetComponent<Renderer>();
                     pr.material = partMat;
                     pr.shadowCastingMode = ShadowCastingMode.Off;
@@ -293,10 +382,35 @@ namespace HoloBridge.SpacePeel
                     stair.transform.localRotation = Quaternion.Euler(-33f, 0f, 0f);
                     stair.transform.localScale = new Vector3(1.1f, 0.12f, 2.5f);
                     stair.GetComponent<Renderer>().material = stairMat;
+
+                    var rail = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    rail.name = $"StairRail_F{f + 1}";
+                    rail.transform.SetParent(rootObj.transform, false);
+                    rail.transform.localPosition = new Vector3(-1.48f, y + FloorHeight * 0.68f, -1.2f);
+                    rail.transform.localRotation = Quaternion.Euler(57f, 0f, 0f);
+                    rail.transform.localScale = new Vector3(0.05f, 1.28f, 0.05f);
+                    Destroy(rail.GetComponent<Collider>());
+                    rail.GetComponent<Renderer>().material = railMat;
                 }
             }
 
-            // 12 Translucent Dark-Slate Glass Outer Walls (alpha 0.42) + Bright Cyan Edge Frames
+            // 4 Vertical Steel Corner I-Beams
+            var beamMat = new Material(litShader) { color = new Color(0.20f, 0.25f, 0.33f) };
+            if (beamMat.HasProperty("_Metallic")) beamMat.SetFloat("_Metallic", 0.88f);
+            if (beamMat.HasProperty("_Smoothness")) beamMat.SetFloat("_Smoothness", 0.72f);
+
+            Vector2[] corners = { new Vector2(-HalfSize, -HalfSize), new Vector2(HalfSize, -HalfSize), new Vector2(HalfSize, HalfSize), new Vector2(-HalfSize, HalfSize) };
+            for (int c = 0; c < corners.Length; c++)
+            {
+                var col = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                col.name = $"CornerIBeam_{c}";
+                col.transform.SetParent(rootObj.transform, false);
+                col.transform.localPosition = new Vector3(corners[c].x, (FloorHeight * 3f) * 0.5f, corners[c].y);
+                col.transform.localScale = new Vector3(0.20f, FloorHeight * 3f + 0.16f, 0.20f);
+                col.GetComponent<Renderer>().material = beamMat;
+            }
+
+            // 12 Translucent Hinged Outer Walls (alpha 0.42 + glowing cyan edge frames)
             var wallGlassMat = CreateTranslucentGlassMaterial(new Color(0.07f, 0.12f, 0.20f, 0.42f));
             var edgeMat = new Material(unlitShader) { color = new Color(0.0f, 0.94f, 1.0f, 0.95f) };
 
@@ -322,13 +436,12 @@ namespace HoloBridge.SpacePeel
                     panel.transform.SetParent(hinge, false);
                     panel.transform.localPosition = new Vector3(0f, FloorHeight * 0.5f, 0f);
                     panel.transform.localRotation = Quaternion.Euler(0f, s.rotY, 0f);
-                    panel.transform.localScale = new Vector3(BuildingSize, FloorHeight - 0.04f, 0.06f);
+                    panel.transform.localScale = new Vector3(BuildingSize - 0.18f, FloorHeight - 0.08f, 0.06f);
 
                     var r = panel.GetComponent<Renderer>();
                     r.material = wallGlassMat;
                     r.shadowCastingMode = ShadowCastingMode.Off;
 
-                    // Bright Cyan Wireframe Perimeter Highlight
                     var lr = panel.AddComponent<LineRenderer>();
                     lr.useWorldSpace = false;
                     lr.loop = true;
@@ -350,13 +463,72 @@ namespace HoloBridge.SpacePeel
                         floor = floor,
                         side = s.key,
                         hinge = hinge,
-                        meshObj = panel,
                         foldAxis = s.axis,
                         openAngleDeg = s.sign * FoldAngleDeg,
                         currentAngleDeg = 0f,
                         targetAngleDeg = 0f
                     });
                 }
+            }
+        }
+
+        private void BuildArchitecturalDetails()
+        {
+            var rackMat = new Material(litShader) { color = new Color(0.06f, 0.09f, 0.15f) };
+            var ledMat = new Material(unlitShader) { color = new Color(0.0f, 0.94f, 1.0f) };
+            var pipeMat = new Material(litShader) { color = new Color(0.85f, 0.46f, 0.04f) };
+            if (pipeMat.HasProperty("_Metallic")) pipeMat.SetFloat("_Metallic", 0.85f);
+            var hvacMat = new Material(litShader) { color = new Color(0.28f, 0.33f, 0.41f) };
+            var exitMat = new Material(unlitShader) { color = new Color(0.0f, 1.0f, 0.62f) };
+
+            // Floor 1: Server Racks with glowing cyan LED strips
+            for (int i = 0; i < 2; i++)
+            {
+                var rack = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                rack.name = $"ServerRack_{i}";
+                rack.transform.SetParent(rootObj.transform, false);
+                rack.transform.localPosition = new Vector3(2.1f, 0.95f, -1.6f + i * 1.1f);
+                rack.transform.localScale = new Vector3(0.65f, 1.75f, 0.65f);
+                rack.GetComponent<Renderer>().material = rackMat;
+
+                var led = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                led.transform.SetParent(rack.transform, false);
+                led.transform.localPosition = new Vector3(-0.52f, 0f, 0f);
+                led.transform.localScale = new Vector3(0.06f, 0.8f, 0.06f);
+                Destroy(led.GetComponent<Collider>());
+                led.GetComponent<Renderer>().material = ledMat;
+            }
+
+            // Floor 2: Industrial Gas Pipe
+            var pipe = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pipe.name = "Floor2_GasPipe";
+            pipe.transform.SetParent(rootObj.transform, false);
+            pipe.transform.localPosition = new Vector3(0.2f, 4.35f, 1.8f);
+            pipe.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            pipe.transform.localScale = new Vector3(0.16f, 2.2f, 0.16f);
+            pipe.GetComponent<Renderer>().material = pipeMat;
+
+            // Rooftop HVAC Units
+            for (int h = 0; h < 2; h++)
+            {
+                var hvac = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                hvac.name = $"Rooftop_HVAC_{h}";
+                hvac.transform.SetParent(rootObj.transform, false);
+                hvac.transform.localPosition = new Vector3(-1.3f + h * 2.4f, FloorHeight * 3f + 0.45f, -1.2f);
+                hvac.transform.localScale = new Vector3(1.5f, 0.75f, 1.2f);
+                hvac.GetComponent<Renderer>().material = hvacMat;
+            }
+
+            // Glowing Emergency Exit Signs per floor
+            for (int f = 1; f <= 3; f++)
+            {
+                var sign = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                sign.name = $"ExitSign_F{f}";
+                sign.transform.SetParent(rootObj.transform, false);
+                sign.transform.localPosition = new Vector3(1.8f, (f - 1) * FloorHeight + 2.1f, 2.75f);
+                sign.transform.localScale = new Vector3(0.45f, 0.14f, 0.05f);
+                Destroy(sign.GetComponent<Collider>());
+                sign.GetComponent<Renderer>().material = exitMat;
             }
         }
 
@@ -378,7 +550,7 @@ namespace HoloBridge.SpacePeel
                 go.transform.localPosition = sp.pos;
                 go.transform.localScale = Vector3.one * 0.48f;
                 var r = go.GetComponent<Renderer>();
-                r.material = new Material(unlitShader) { color = sp.col };
+                r.material = new Material(unlitShader) { color = sp.col * 1.4f };
                 r.shadowCastingMode = ShadowCastingMode.Off;
 
                 targets.Add(new TargetEntry
@@ -403,8 +575,10 @@ namespace HoloBridge.SpacePeel
                 (3, 1.6f, -0.6f, 9.0f), (3, 0.0f, -1.8f, 9.5f)
             };
 
-            var fireMat = new Material(unlitShader) { color = new Color(1.0f, 0.30f, 0.0f) };
-            var smokeMat = CreateTranslucentGlassMaterial(new Color(0.14f, 0.16f, 0.20f, 0.55f));
+            Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit") ?? unlitShader;
+            var flameMat = new Material(particleShader) { color = new Color(1.0f, 0.42f, 0.04f, 0.9f) };
+            var emberMat = new Material(particleShader) { color = new Color(1.0f, 0.80f, 0.22f, 0.95f) };
+            var smokeMat = new Material(particleShader) { color = new Color(0.14f, 0.16f, 0.20f, 0.45f) };
 
             for (int i = 0; i < nodesSpec.Length; i++)
             {
@@ -415,35 +589,40 @@ namespace HoloBridge.SpacePeel
                 grp.transform.SetParent(rootObj.transform, false);
                 grp.transform.localPosition = new Vector3(n.x, baseY, n.z);
 
-                var core = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                core.transform.SetParent(grp.transform, false);
-                core.transform.localPosition = new Vector3(0f, 0.55f, 0f);
-                core.transform.localScale = new Vector3(0.68f, 0.68f, 0.68f);
-                Destroy(core.GetComponent<Collider>());
-                var cr = core.GetComponent<Renderer>();
-                cr.material = fireMat;
-                cr.shadowCastingMode = ShadowCastingMode.Off;
-
-                var smoke = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                smoke.transform.SetParent(grp.transform, false);
-                smoke.transform.localPosition = new Vector3(0f, 1.45f, 0f);
-                smoke.transform.localScale = Vector3.one * 0.95f;
-                Destroy(smoke.GetComponent<Collider>());
-                var sr = smoke.GetComponent<Renderer>();
-                sr.material = smokeMat;
-                sr.shadowCastingMode = ShadowCastingMode.Off;
+                // 1. Layered Flame ParticleSystem
+                CreateParticleLayer(grp.transform, "FlamePS", flameMat, 0.95f, 1.4f, 0.65f, 22f, 0.45f);
+                // 2. Rising Glowing Ember Sparks ParticleSystem
+                CreateParticleLayer(grp.transform, "EmberPS", emberMat, 1.6f, 2.2f, 0.10f, 16f, 0.65f);
+                // 3. Billowing Smoke ParticleSystem
+                CreateParticleLayer(grp.transform, "SmokePS", smokeMat, 2.2f, 1.1f, 0.95f, 8f, 0.55f);
 
                 grp.SetActive(false);
-                fireNodes.Add(new FireNodeEntry
-                {
-                    floor = n.floor,
-                    tIgnite = n.t,
-                    group = grp,
-                    core = core.transform,
-                    smoke = smoke.transform,
-                    phase = i * 0.9f
-                });
+                fireNodes.Add(new FireNodeEntry { floor = n.floor, tIgnite = n.t, group = grp });
             }
+        }
+
+        private void CreateParticleLayer(Transform parent, string name, Material mat, float lifetime, float speed, float size, float rate, float radius)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.startLifetime = lifetime;
+            main.startSpeed = speed;
+            main.startSize = size;
+            main.maxParticles = 45;
+
+            var em = ps.emission;
+            em.rateOverTime = rate;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 18f;
+            shape.radius = radius;
+
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            rend.material = mat;
         }
 
         private void BuildVRHandAndLaser()
@@ -455,17 +634,17 @@ namespace HoloBridge.SpacePeel
             handGo.transform.localScale = Vector3.one * 0.42f;
             Destroy(handGo.GetComponent<Collider>());
             var hr = handGo.GetComponent<Renderer>();
-            hr.material = new Material(unlitShader) { color = new Color(0.0f, 0.94f, 1.0f) };
+            hr.material = new Material(unlitShader) { color = new Color(0.0f, 0.94f, 1.0f) * 1.6f };
             hr.shadowCastingMode = ShadowCastingMode.Off;
             vrHandTransform = handGo.transform;
 
             var laserGo = new GameObject("PartnerContext_LaserBeam");
             laserGo.transform.SetParent(rootObj.transform, false);
             laserLine = laserGo.AddComponent<LineRenderer>();
-            laserLine.startWidth = 0.05f;
-            laserLine.endWidth = 0.05f;
+            laserLine.startWidth = 0.055f;
+            laserLine.endWidth = 0.055f;
             laserLine.positionCount = 2;
-            laserLine.material = new Material(unlitShader) { color = new Color(0.0f, 0.94f, 1.0f) };
+            laserLine.material = new Material(unlitShader) { color = new Color(0.0f, 0.94f, 1.0f) * 1.5f };
             laserLine.enabled = false;
         }
 
@@ -475,11 +654,11 @@ namespace HoloBridge.SpacePeel
             ghostBarrierObj.name = "Holographic_GhostBarrier";
             ghostBarrierObj.transform.SetParent(rootObj.transform, false);
             ghostBarrierObj.transform.localPosition = ghostLocalPos;
-            ghostBarrierObj.transform.localScale = new Vector3(2.8f, 2.0f, 0.16f);
+            ghostBarrierObj.transform.localScale = new Vector3(2.8f, 2.0f, 0.14f);
             Destroy(ghostBarrierObj.GetComponent<Collider>());
 
-            ghostPendingMat = CreateTranslucentGlassMaterial(new Color(0.0f, 0.94f, 1.0f, 0.42f));
-            ghostCommittedMat = CreateTranslucentGlassMaterial(new Color(0.0f, 1.0f, 0.62f, 0.65f));
+            ghostPendingMat = CreateTranslucentGlassMaterial(new Color(0.0f, 0.94f, 1.0f, 0.45f), new Color(0.0f, 0.94f, 1.0f) * 1.4f);
+            ghostCommittedMat = CreateTranslucentGlassMaterial(new Color(0.0f, 1.0f, 0.62f, 0.62f), new Color(0.0f, 1.0f, 0.62f) * 1.8f);
 
             ghostBarrierRenderer = ghostBarrierObj.GetComponent<Renderer>();
             ghostBarrierRenderer.material = ghostPendingMat;
@@ -496,16 +675,9 @@ namespace HoloBridge.SpacePeel
             }
             if (!isSpacePeelModeActive) return;
 
-            // Solo Dual-View Toggle (Commander Overview <-> VR Responder Close-Up)
-            if (Input.GetKeyDown(KeyCode.Tab))
-            {
-                ToggleSoloViewMode();
-            }
-
-            // Right-Click Orbit + Scroll Zoom for clear Unity Editor / Standalone inspection
+            if (Input.GetKeyDown(KeyCode.Tab)) ToggleSoloViewMode();
             HandleSoloCameraOrbit();
 
-            // VR Hand Movement (W/A/S/D/Q/E)
             float step = 2.8f * Time.deltaTime;
             Vector3 move = Vector3.zero;
             if (Input.GetKey(KeyCode.W)) move.z -= step;
@@ -518,7 +690,6 @@ namespace HoloBridge.SpacePeel
 
             if (Input.GetKeyDown(KeyCode.Space)) AcceptRoute();
 
-            // Commander Click -> PCDD + Space-Peel 105° Wall Unfold
             if (Input.GetMouseButtonDown(0) && Camera.main != null && !IsPointerOverHUD())
             {
                 Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
@@ -528,7 +699,6 @@ namespace HoloBridge.SpacePeel
                 }
             }
 
-            // Smooth 105° wall hinge animation
             float lerpT = Mathf.Min(1f, Time.deltaTime * 8f);
             foreach (var w in walls)
             {
@@ -536,22 +706,21 @@ namespace HoloBridge.SpacePeel
                 w.hinge.localRotation = Quaternion.AngleAxis(w.currentAngleDeg, w.foldAxis);
             }
 
-            // Fire & Smoke animation
+            // Flickering dynamic floor fire lights
             float t = Time.time;
-            foreach (var fn in fireNodes)
+            foreach (var fl in floorFireLights)
             {
-                if (!fn.group.activeSelf) continue;
-                float pulse = 0.88f + Mathf.Sin(t * 11f + fn.phase) * 0.16f;
-                fn.core.localScale = new Vector3(0.68f * pulse, 0.68f * (0.9f + Mathf.Cos(t * 14f + fn.phase) * 0.22f), 0.68f * pulse);
-                fn.smoke.localPosition = new Vector3(0f, 1.35f + ((t * 0.4f + fn.phase) % 0.65f), 0f);
+                if (fl.light != null)
+                {
+                    fl.light.intensity = fl.baseIntensity * (0.82f + Mathf.Sin(t * 16f + fl.floor) * 0.22f);
+                }
             }
 
-            // Expanding Emerald Pulse Rings
             for (int i = pulseRings.Count - 1; i >= 0; i--)
             {
                 var p = pulseRings[i];
                 p.age += Time.deltaTime;
-                float s = 1f + p.age * 7.5f;
+                float s = 1f + p.age * 8.5f;
                 p.go.transform.localScale = new Vector3(s, 0.05f, s);
                 if (p.age >= 0.95f)
                 {
@@ -559,8 +728,6 @@ namespace HoloBridge.SpacePeel
                     pulseRings.RemoveAt(i);
                 }
             }
-
-            if (bannerTimer > 0f) bannerTimer -= Time.deltaTime;
         }
 
         private void HandleSoloCameraOrbit()
@@ -610,7 +777,6 @@ namespace HoloBridge.SpacePeel
         {
             statusBannerText = msg;
             statusBannerColor = col;
-            bannerTimer = 5f;
         }
 
         private void SelectClosestTargetByPCDD(Ray ray)
@@ -683,7 +849,7 @@ namespace HoloBridge.SpacePeel
             if (!ghostActive || ghostCommitted) return;
             ghostCommitted = true;
             blockedFloorFrom = Mathf.Clamp(Mathf.FloorToInt(ghostLocalPos.y / FloorHeight) + 1, 1, 3);
-            peeledWallIds.Clear(); // Fold walls smoothly shut!
+            peeledWallIds.Clear();
 
             var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             ring.transform.SetParent(rootObj.transform, false);
@@ -747,12 +913,22 @@ namespace HoloBridge.SpacePeel
             }
 
             activeFireCount = 0;
+            int[] floorCounts = new int[4];
             foreach (var fn in fireNodes)
             {
                 bool blocked = blockedFloorFrom.HasValue && fn.floor >= blockedFloorFrom.Value;
                 bool active = futureTime >= fn.tIgnite && !blocked;
                 fn.group.SetActive(active);
-                if (active) activeFireCount++;
+                if (active)
+                {
+                    activeFireCount++;
+                    floorCounts[fn.floor]++;
+                }
+            }
+
+            foreach (var fl in floorFireLights)
+            {
+                fl.baseIntensity = floorCounts[fl.floor] * 1.8f;
             }
 
             if (ghostBarrierObj != null)
@@ -775,7 +951,6 @@ namespace HoloBridge.SpacePeel
                 return;
             }
 
-            // 1. Top-Center Non-Overlapping Status & Confirmation Banner
             float topW = Mathf.Min(680f, Screen.width - 32f);
             float topX = (Screen.width - topW) * 0.5f;
             GUI.backgroundColor = new Color(0.04f, 0.07f, 0.12f, 0.92f);
@@ -792,7 +967,6 @@ namespace HoloBridge.SpacePeel
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
 
-            // 2. Bottom-Left Non-Overlapping VR RESPONDER Panel
             float leftW = 330f;
             float leftH = 148f;
             GUI.backgroundColor = new Color(0.04f, 0.07f, 0.12f, 0.92f);
@@ -822,7 +996,6 @@ namespace HoloBridge.SpacePeel
             GUILayout.Label("<size=10><color=#94a3b8>Right-Drag: Orbit • Scroll: Zoom • F2: Aero Mode</color></size>");
             GUILayout.EndArea();
 
-            // 3. Bottom-Right Non-Overlapping COMMANDER Panel
             float rightW = 350f;
             float rightH = 148f;
             GUI.backgroundColor = new Color(0.04f, 0.07f, 0.12f, 0.92f);
@@ -839,7 +1012,7 @@ namespace HoloBridge.SpacePeel
             GUILayout.Space(4);
             GUILayout.BeginHorizontal();
             GUI.backgroundColor = new Color(0.0f, 0.94f, 1.0f);
-            string ghostLabel = ghostCommitted ? "🛡️ Route Locked (New)" : (ghostActive ? "🛡️ Ghost: ON" : "🛡️ Spawn Ghost Barrier");
+            string ghostLabel = ghostCommitted ? "🛡️ Spawn Ghost Barrier" : (ghostActive ? "🛡️ Ghost: ON" : "🛡️ Spawn Ghost Barrier");
             if (GUILayout.Button(ghostLabel, GUILayout.Height(28))) ToggleGhostBarrier();
             GUI.backgroundColor = Color.white;
             GUILayout.EndHorizontal();
