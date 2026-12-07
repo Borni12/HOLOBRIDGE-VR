@@ -1,0 +1,49 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:09.816
+Welcome to HoloBridge Space-Peel, our entry for the IEEE VR 2027 3DUI Contest: Beyond Shared Reality.
+
+2
+00:00:10.416 --> 00:00:25.560
+Emergency teams face a critical asymmetric cross-reality problem. A VR Responder inside a burning building has physical presence, while an outside Commander has the tactical overview but cannot see through outer walls.
+
+3
+00:00:26.160 --> 00:00:39.551
+Traditional X-ray transparency makes every wall semi-transparent at once, causing severe depth clutter. HoloBridge solves this with a focused three-step Embodied Space-Peel loop.
+
+4
+00:00:40.152 --> 00:00:55.512
+Watch the live Split-Screen Demo. On the left, the VR Responder moves a glowing cyan tracked hand inside the translucent three-story building using W, A, S, D, Q, and E or the touch D-pad.
+
+5
+00:00:56.112 --> 00:01:09.864
+In Step 1, Embodied Space-Peel: when the Commander taps or clicks the building on the right, our PCDD algorithm scores all four internal rescue targets by ray alignment and proximity to the VR hand.
+
+6
+00:01:10.463 --> 00:01:23.304
+Any occluding outer wall automatically hinges open 105 degrees like an origami pop-up book, connecting the VR hand to the target with a glowing cyan Partner-Context laser beam.
+
+7
+00:01:23.903 --> 00:01:35.495
+In Step 2, 4D Future Fire-Spread Scrubbing: the Commander scrubs the Future Time Slider from zero to ten minutes across fifteen deterministic fire and smoke nodes.
+
+8
+00:01:36.096 --> 00:01:49.368
+Notice how the fire originates in the Floor 1 Kitchen and climbs up the stairwell to engulf Floors 2 and 3. The Commander spawns a Holographic Ghost Barrier and nudges it to seal the stairwell.
+
+9
+00:01:49.968 --> 00:02:07.079
+In Step 3, Consent-Based Commit: the VR Responder presses Accept Route or Space. The barrier snaps to emerald green, fires an expanding pulse ring, blocks future fire spread above it, and folds all walls shut.
+
+10
+00:02:07.680 --> 00:02:20.016
+We can also reset and inspect another floor, such as the Roof Vent Control or Gas Shutoff Valve, or launch directly into VR or Desktop mode using URL query parameters.
+
+11
+00:02:20.616 --> 00:02:35.952
+Under the hood, the web prototype runs on Three.js and WebXR with dual-mode sync: Socket.io on Node.js for multi-device LAN demos, and silent BroadcastChannel fallback on GitHub Pages.
+
+12
+00:02:36.552 --> 00:02:52.416
+Our Unity OpenXR project in SampleScene.unity mirrors this exact Space-Peel architecture with zero compile errors, delivering one unified, judge-ready 3DUI system across Web, Mobile, Desktop, and VR.

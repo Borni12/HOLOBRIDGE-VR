@@ -1,0 +1,79 @@
+\documentclass[10pt,conference,compsocconf]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=cyan
+}
+
+\title{HoloBridge: Embodied Space-Peel and Predictive Time-Scrubbing for Cross-Reality Emergency Collaboration}
+
+\author{
+\IEEEauthorblockN{Tamjid Islam Bornil}
+\IEEEauthorblockA{Department of Computer Science\\
+Texas State University, San Marcos, TX, USA\\
+Email: bornil@txstate.edu}
+\and
+\IEEEauthorblockN{Dr. Isayas Berhe Adhanom}
+\IEEEauthorblockA{XPI Lab, Department of Computer Science\\
+Texas State University, San Marcos, TX, USA\\
+Email: isayas@txstate.edu}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Emergency response teams operate across asymmetric cross-reality environments: an inside VR/AR Responder possesses embodied spatial presence near hazards but lacks a global structural view, whereas an outside Desktop or Mobile Commander holds a tactical overview but cannot disambiguate occluded interior targets behind exterior walls. Naive X-ray transparency renders all surfaces semi-transparent simultaneously, creating severe depth clutter. We present \textbf{HoloBridge Space-Peel}, an embodied 3D user interface combining (1) \textbf{Partner-Context Depth Disambiguation (PCDD)} with a $105^\circ$ origami wall-unfold, (2) \textbf{4D predictive fire-spread time-scrubbing} ($t \in [0, 10]\text{ min}$), and (3) a \textbf{consent-based Holographic Ghost Barrier} commit loop. Our dual-platform prototype runs natively in Unity OpenXR and zero-install Web/WebXR (\url{https://borni12.github.io/HOLOBRIDGE-VR/}).
+\end{abstract}
+
+\begin{IEEEkeywords}
+3D User Interfaces, Cross-Reality Collaboration, Occlusion Management, Predictive 4D Visualization, Emergency Response.
+\end{IEEEkeywords}
+
+\section{Introduction \& Asymmetric Collaboration Gap}
+In multi-story structural firefighting, interior responders and exterior incident commanders suffer from a fundamental \textit{asymmetric visibility gap}. While an on-scene VR/AR Responder moves within smoke-filled corridors, the remote Commander relies on external 3D building twins where outer walls occlude critical targets (e.g., gas shutoff valves, trapped civilians, electrical breakers). Conventional cutaway planes or global X-ray shaders collapse foreground and background depth cues, making precise target selection error-prone. Furthermore, static 3D twins fail to communicate how fire and smoke will evolve over the next several minutes. HoloBridge addresses both gaps through one cohesive, low-clutter 3DUI loop.
+
+\section{The HoloBridge Space-Peel Paradigm}
+HoloBridge integrates three tightly coupled 3D interaction techniques around a shared 3-story digital twin:
+
+\subsection{PCDD + $105^\circ$ Origami Wall Unfold}
+When the Commander taps or clicks anywhere on the occluded building exterior, \textbf{Partner-Context Depth Disambiguation (PCDD)} casts a selection ray and scores each internal rescue target $T_i$ by combining ray alignment ($d_{\text{ray}}$) with Euclidean proximity to the VR Responder's tracked 3D hand ($d_{\text{hand}}$):
+\begin{equation}
+    S(T_i) = 0.65\, d_{\text{ray}}(T_i) + 0.55\, d_{\text{hand}}(T_i).
+\end{equation}
+Selecting $T^* = \arg\min_i S(T_i)$ automatically pivots only the occluding outer walls outward by $105^\circ$ along bottom-hinged axes—resembling an origami pop-up book—while preserving unoccluded spatial context and connecting the VR Responder's hand to $T^*$ via a cyan Partner-Context laser beam.
+
+\subsection{4D Predictive Fire-Spread Scrubbing}
+To anticipate flashover and stairwell spread before committing a team, the Commander scrubs a continuous temporal dimension $t \in [0.0, 10.0]\text{ min}$ across 15 deterministic fire-and-smoke nodes originating in the Floor 1 Kitchen ($t_{\text{ignite}}=0$) and ascending through internal stairwells to Floors 2 and 3.
+
+\subsection{Consent-Based Ghost Barrier Commit}
+Once a future hazard path is identified, the Commander spawns and nudges a translucent cyan \textbf{Holographic Ghost Barrier} (rendered with a Fresnel/hex-scanline shader). Neither user can unilaterally alter the shared mission state; instead, the VR Responder confirms via an embodied trigger or \texttt{Accept Route} action. Upon consent, the barrier locks to emerald green (\texttt{\#00ff9d}), emits an expanding shockwave ring, suppresses predicted fire spread on floors at or above the barrier, and smoothly folds all peeled walls shut ($0^\circ$).
+
+\section{Dual-Platform Implementation}
+To maximize accessibility for judges and researchers, HoloBridge is implemented across two synchronized platforms:
+\begin{itemize}
+    \item \textbf{Web / WebXR Frontend (\texttt{docs/}):} Built with Three.js (\texttt{r170}), loading a local binary glTF 2.0 3-story architectural model (\texttt{building.glb}) inside 12 hinged outer walls, ACES Filmic tone mapping, \texttt{UnrealBloomPass}, \texttt{THREE.Points} rising embers, and a sculpted 2-bone IK human VR Responder avatar. A dual-mode sync layer uses \textbf{Socket.io} on Node.js (\texttt{server.js}) for LAN multi-device demos (PC + Phone + Meta Quest) and silently falls back to \texttt{BroadcastChannel} for zero-install GitHub Pages execution.
+    \item \textbf{Unity OpenXR Implementation (\texttt{Assets/}):} Built in Unity 6 (\texttt{6000.6.5f1}) with URP post-processing (ACES + Bloom + Vignette), \texttt{ParticleSystem} fire/smoke nodes, OpenXR (\texttt{1.18.0}), and a Solo Dual-View simulator (\texttt{Tab} toggle + mouse orbit) compiling with 0 errors.
+\end{itemize}
+
+\section{Preliminary Evaluation Plan \& Live Demo}
+We plan a within-subjects user study ($N = 16$ pairs) comparing \textit{HoloBridge Space-Peel} against a \textit{Global X-Ray + Static Fire} baseline on target-selection time, depth-disambiguation error rate, NASA-TLX cognitive load, and route-planning accuracy.
+
+\textbf{Live Interactive Demo:} \url{https://borni12.github.io/HOLOBRIDGE-VR/} (supports \texttt{?mode=split}, \texttt{?mode=desktop}, and \texttt{?mode=vr}).
+
+\begin{thebibliography}{1}
+\bibitem{adhanom2023}
+I. B. Adhanom, P. MacNeilage, and E. Folmer, ``Eye tracking in virtual reality: a broad review of applications and challenges,'' \textit{Virtual Reality}, vol. 27, pp. 1481--1505, 2023.
+\bibitem{elmqvist2008}
+N. Elmqvist and P. Tsigas, ``A taxonomy of 3D occlusion management for visualization,'' \textit{IEEE Transactions on Visualization and Computer Graphics}, vol. 14, no. 5, pp. 1095--1109, 2008.
+\bibitem{bowman2004}
+D. A. Bowman, E. Kruijff, J. J. LaViola, and I. Poupyrev, \textit{3D User Interfaces: Theory and Practice}. Addison-Wesley, 2004.
+\end{thebibliography}
+
+\end{document}

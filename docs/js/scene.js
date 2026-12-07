@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -94,6 +95,7 @@ export class HoloBridgeScene {
     this._buildEnvironment();
     this._build3StoryBuilding();
     this._buildArchitecturalDetails();
+    this._loadBuildingGLB();
     this._buildRescueTargets();
     this._build15FireNodes();
     this._buildEmberParticles();
@@ -169,6 +171,9 @@ export class HoloBridgeScene {
   }
 
   _build3StoryBuilding() {
+    this.proceduralInteriorGroup = new THREE.Group();
+    this.scene.add(this.proceduralInteriorGroup);
+
     const steelTex = makeSteelGridTexture();
     const slabMat = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
@@ -185,7 +190,7 @@ export class HoloBridgeScene {
       slab.position.set(0, y, 0);
       slab.receiveShadow = true;
       slab.castShadow = true;
-      this.scene.add(slab);
+      this.proceduralInteriorGroup.add(slab);
 
       if (f < 3) {
         // Interior glass partition
@@ -194,18 +199,18 @@ export class HoloBridgeScene {
           new THREE.MeshPhysicalMaterial({ color: 0x1e293b, transparent: true, opacity: 0.42, roughness: 0.2, metalness: 0.3 })
         );
         partition.position.set(-0.6, y + FLOOR_HEIGHT / 2, -0.8);
-        this.scene.add(partition);
+        this.proceduralInteriorGroup.add(partition);
 
         // Stairway + handrail
         const stair = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 2.5), stairMat);
         stair.position.set(-2.0, y + FLOOR_HEIGHT * 0.48, -1.2);
         stair.rotation.x = -0.58;
-        this.scene.add(stair);
+        this.proceduralInteriorGroup.add(stair);
 
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.55, 8), railMat);
         rail.position.set(-1.48, y + FLOOR_HEIGHT * 0.68, -1.2);
         rail.rotation.x = Math.PI / 2 - 0.58;
-        this.scene.add(rail);
+        this.proceduralInteriorGroup.add(rail);
       }
     }
 
@@ -307,6 +312,38 @@ export class HoloBridgeScene {
       sign.position.set(1.8, (f - 1) * FLOOR_HEIGHT + 2.1, 2.75);
       this.scene.add(sign);
     }
+  }
+
+  _loadBuildingGLB() {
+    const loader = new GLTFLoader();
+    loader.load(
+      './assets/building.glb',
+      (gltf) => {
+        const model = gltf.scene;
+        model.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            if (obj.material) {
+              obj.material.metalness = 0.55;
+              obj.material.roughness = 0.42;
+            }
+          }
+        });
+        this.scene.add(model);
+        // Hide procedural slab/stair fallback once the real .glb model is mounted
+        if (this.proceduralInteriorGroup) {
+          this.proceduralInteriorGroup.visible = false;
+        }
+      },
+      undefined,
+      () => {
+        // Safe procedural fallback remains visible if .glb fails to load
+        if (this.proceduralInteriorGroup) {
+          this.proceduralInteriorGroup.visible = true;
+        }
+      }
+    );
   }
 
   _buildRescueTargets() {
