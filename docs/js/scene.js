@@ -66,8 +66,8 @@ export class HoloBridgeScene {
     this.renderer.xr.enabled = this.isVR;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x060a12);
-    this.scene.fog = new THREE.FogExp2(0x060a12, 0.022);
+    this.scene.background = new THREE.Color(0x050a14);
+    this.scene.fog = new THREE.FogExp2(0x050a14, 0.020);
 
     // Rich PBR reflections via RoomEnvironment + PMREMGenerator
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -97,8 +97,10 @@ export class HoloBridgeScene {
     this._buildRescueTargets();
     this._build15FireNodes();
     this._buildEmberParticles();
+    this._buildHumanFirefighterAvatar();
     this._buildVRHandAndLaser();
     this._buildGhostBarrier();
+    this._buildTargetOrbitRings();
   }
 
   _buildLighting() {
@@ -110,13 +112,13 @@ export class HoloBridgeScene {
     keyLight.shadow.mapSize.set(1024, 1024);
     this.scene.add(keyLight);
 
-    // Cool-blue rim light vs warm amber accent
-    const rimLight = new THREE.DirectionalLight(0x00e5ff, 1.1);
-    rimLight.position.set(-12, 9, -10);
-    this.scene.add(rimLight);
+    // Pixar-style dual-tone rim lighting (Cool Cyan vs Warm Coral-Orange)
+    const coolRim = new THREE.DirectionalLight(0x00e5ff, 1.35);
+    coolRim.position.set(-12, 9, -10);
+    this.scene.add(coolRim);
 
-    const warmRim = new THREE.DirectionalLight(0xff7a18, 0.55);
-    warmRim.position.set(8, 4, -12);
+    const warmRim = new THREE.DirectionalLight(0xff6b4a, 1.15);
+    warmRim.position.set(10, 6, -8);
     this.scene.add(warmRim);
 
     // Soft interior floor lights + dynamic fire lights per floor
@@ -440,14 +442,152 @@ export class HoloBridgeScene {
     this.scene.add(this.emberPoints);
   }
 
+  _buildHumanFirefighterAvatar() {
+    this.avatarRoot = new THREE.Group();
+    this.avatarRoot.position.set(-4.6, 0.0, 2.8);
+    this.avatarRoot.rotation.y = Math.PI * 0.36;
+
+    const jacketMat = new THREE.MeshStandardMaterial({ color: 0x162238, roughness: 0.55, metalness: 0.15 });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xff6b4a, emissive: 0xff6b4a, emissiveIntensity: 0.5, roughness: 0.3 });
+    const silverMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a07e, roughness: 0.48, metalness: 0.04 });
+    const visorWhite = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.2, metalness: 0.15 });
+    const visorDark = new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.18, metalness: 0.5 });
+    const lensCyan = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
+
+    // Legs & Boots
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.72, 8, 16), jacketMat);
+      leg.position.set(side * 0.15, 0.52, 0);
+      leg.castShadow = true;
+      this.avatarRoot.add(leg);
+
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.28), bootMat);
+      boot.position.set(side * 0.15, 0.07, 0.04);
+      this.avatarRoot.add(boot);
+    }
+
+    // Turnout Jacket Torso + Reflective Safety Stripes
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.56, 10, 20), jacketMat);
+    torso.position.set(0, 1.30, 0);
+    torso.scale.set(1.08, 1.0, 0.78);
+    torso.castShadow = true;
+    this.avatarRoot.add(torso);
+
+    for (const sy of [1.08, 1.24]) {
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.04, 20), sy > 1.15 ? stripeMat : silverMat);
+      stripe.position.set(0, sy, 0);
+      stripe.scale.set(1.06, 1.0, 0.77);
+      this.avatarRoot.add(stripe);
+    }
+
+    // Neck + Sculpted Head Group (tracks VR Hand)
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.16, 16), skinMat);
+    neck.position.set(0, 1.72, 0);
+    this.avatarRoot.add(neck);
+
+    this.avatarHead = new THREE.Group();
+    this.avatarHead.position.set(0, 1.90, 0);
+
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 24), skinMat);
+    cranium.scale.set(0.92, 1.08, 1.0);
+    this.avatarHead.add(cranium);
+
+    const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 20), skinMat);
+    jaw.position.set(0, -0.06, 0.035);
+    jaw.scale.set(0.84, 0.85, 0.92);
+    this.avatarHead.add(jaw);
+
+    // Sleek Curved White & Matte-Black VR Headset + Dual Cyan Lens Visor
+    const hmdShell = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.11, 0.14), visorWhite);
+    hmdShell.position.set(0, 0.02, 0.11);
+    this.avatarHead.add(hmdShell);
+
+    const hmdFace = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.09, 0.03), visorDark);
+    hmdFace.position.set(0, 0.02, 0.175);
+    this.avatarHead.add(hmdFace);
+
+    for (const lx of [-0.055, 0.055]) {
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.02, 16), lensCyan);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(lx, 0.02, 0.185);
+      this.avatarHead.add(lens);
+    }
+
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.018, 8, 24), visorDark);
+    strap.rotation.x = Math.PI / 2;
+    strap.position.set(0, 0.02, 0.0);
+    this.avatarHead.add(strap);
+    this.avatarRoot.add(this.avatarHead);
+
+    // Left Arm (Relaxed holding secondary VR controller)
+    const lArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.48, 8, 12), jacketMat);
+    lArm.position.set(-0.34, 1.32, 0.08);
+    lArm.rotation.z = 0.18;
+    lArm.rotation.x = -0.25;
+    this.avatarRoot.add(lArm);
+
+    // Articulated Right Arm (2-Bone IK: Shoulder -> Upper Arm -> Elbow -> Forearm -> Hand + VR Wand)
+    this.rShoulderPos = new THREE.Vector3(0.32, 1.54, 0.0);
+    this.rUpperArm = new THREE.Group();
+    this.rUpperArm.position.copy(this.rShoulderPos);
+    const upperMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.30, 8, 12), jacketMat);
+    upperMesh.rotation.x = Math.PI / 2;
+    upperMesh.position.z = 0.18;
+    this.rUpperArm.add(upperMesh);
+
+    this.rForearm = new THREE.Group();
+    this.rForearm.position.set(0, 0, 0.36);
+    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 12), jacketMat);
+    this.rForearm.add(elbowJoint);
+
+    const foreMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.28, 8, 12), jacketMat);
+    foreMesh.rotation.x = Math.PI / 2;
+    foreMesh.position.z = 0.16;
+    this.rForearm.add(foreMesh);
+
+    const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 12), skinMat);
+    rHand.position.z = 0.34;
+    this.rForearm.add(rHand);
+
+    const wand = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.22, 12), visorDark);
+    wand.rotation.x = Math.PI / 3;
+    wand.position.set(0, 0.04, 0.38);
+    const wandTip = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.01, 8, 16), lensCyan);
+    wandTip.position.y = 0.11;
+    wand.add(wandTip);
+    this.rForearm.add(wand);
+
+    this.rUpperArm.add(this.rForearm);
+    this.avatarRoot.add(this.rUpperArm);
+    this.scene.add(this.avatarRoot);
+  }
+
+  _buildTargetOrbitRings() {
+    this.targetOrbitGroup = new THREE.Group();
+    this.targetOrbitCyan = new THREE.Mesh(
+      new THREE.TorusGeometry(0.55, 0.024, 10, 36),
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff })
+    );
+    this.targetOrbitCoral = new THREE.Mesh(
+      new THREE.TorusGeometry(0.64, 0.024, 10, 36),
+      new THREE.MeshBasicMaterial({ color: 0xff6b4a })
+    );
+    this.targetOrbitCoral.rotation.x = Math.PI / 3;
+    this.targetOrbitGroup.add(this.targetOrbitCyan, this.targetOrbitCoral);
+    this.targetOrbitGroup.visible = false;
+    this.scene.add(this.targetOrbitGroup);
+  }
+
   _buildVRHandAndLaser() {
     this.vrHandMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.20, 20, 20),
-      new THREE.MeshStandardMaterial({ color: 0x00f0ff, emissive: 0x00f0ff, emissiveIntensity: 1.8 })
+      new THREE.SphereGeometry(0.16, 20, 20),
+      new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 1.8 })
     );
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.32, 0.028, 10, 32),
-      new THREE.MeshBasicMaterial({ color: 0x00f0ff })
+      new THREE.TorusGeometry(0.28, 0.025, 10, 32),
+      new THREE.MeshBasicMaterial({ color: 0xff6b4a })
     );
     ring.rotation.x = Math.PI / 2;
     this.vrHandMesh.add(ring);
@@ -457,7 +597,7 @@ export class HoloBridgeScene {
     const laserGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
     this.laserLine = new THREE.Line(
       laserGeo,
-      new THREE.LineBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.95 })
+      new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.95 })
     );
     this.laserLine.visible = false;
     this.scene.add(this.laserLine);
@@ -509,6 +649,19 @@ export class HoloBridgeScene {
     this.ghostWireMat = wire.material;
     this.ghostBarrierGroup.add(plane);
     this.ghostBarrierGroup.add(wire);
+
+    // Dual-Tone Intersecting Orbital Gyro-Rings around Holographic Ghost Barrier
+    this.ghostOrbitCyan = new THREE.Mesh(
+      new THREE.TorusGeometry(1.75, 0.03, 10, 48),
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff })
+    );
+    this.ghostOrbitCoral = new THREE.Mesh(
+      new THREE.TorusGeometry(1.88, 0.03, 10, 48),
+      new THREE.MeshBasicMaterial({ color: 0xff6b4a })
+    );
+    this.ghostOrbitCoral.rotation.y = Math.PI / 3;
+    this.ghostBarrierGroup.add(this.ghostOrbitCyan, this.ghostOrbitCoral);
+
     this.ghostBarrierGroup.visible = false;
     this.scene.add(this.ghostBarrierGroup);
   }
@@ -540,8 +693,14 @@ export class HoloBridgeScene {
       positions.setXYZ(0, state.vrHand.x, state.vrHand.y, state.vrHand.z);
       positions.setXYZ(1, activeTarget.mesh.position.x, activeTarget.mesh.position.y, activeTarget.mesh.position.z);
       positions.needsUpdate = true;
+
+      if (this.targetOrbitGroup) {
+        this.targetOrbitGroup.visible = true;
+        this.targetOrbitGroup.position.copy(activeTarget.mesh.position);
+      }
     } else {
       this.laserLine.visible = false;
+      if (this.targetOrbitGroup) this.targetOrbitGroup.visible = false;
     }
 
     const peeled = new Set(state.peeledWallIds || []);
@@ -622,6 +781,30 @@ export class HoloBridgeScene {
 
     if (this.ghostShaderMat) {
       this.ghostShaderMat.uniforms.uTime.value = elapsed;
+    }
+
+    // Dual-Tone Holographic Orbit Rings Rotation
+    if (this.targetOrbitGroup && this.targetOrbitGroup.visible) {
+      this.targetOrbitCyan.rotation.y = elapsed * 1.6;
+      this.targetOrbitCyan.rotation.x = elapsed * 0.9;
+      this.targetOrbitCoral.rotation.z = -elapsed * 1.4;
+    }
+    if (this.ghostBarrierGroup && this.ghostBarrierGroup.visible) {
+      this.ghostOrbitCyan.rotation.y = elapsed * 1.1;
+      this.ghostOrbitCoral.rotation.x = -elapsed * 0.9;
+    }
+
+    // 2-Bone Right Arm & Head IK Tracking toward live VR_TrackedHand
+    if (this.avatarRoot && this.rUpperArm && this.rForearm && this.vrHandMesh) {
+      const targetWorld = this.vrHandMesh.position;
+      if (this.avatarHead) {
+        this.avatarHead.lookAt(targetWorld);
+      }
+      const shoulderWorld = new THREE.Vector3();
+      this.rUpperArm.getWorldPosition(shoulderWorld);
+      this.rUpperArm.lookAt(targetWorld);
+      // Slight natural elbow bend toward target
+      this.rForearm.rotation.x = -0.28 + Math.sin(elapsed * 2.0) * 0.04;
     }
 
     for (let i = this.pulseRings.length - 1; i >= 0; i--) {

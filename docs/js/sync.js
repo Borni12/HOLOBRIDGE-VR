@@ -40,11 +40,13 @@ export class HoloSync {
 
   async _initTransport() {
     const host = window.location.hostname;
+    const port = window.location.port;
     const isStaticHost =
       window.location.protocol === 'file:' ||
       host.endsWith('github.io') ||
       host.endsWith('netlify.app') ||
-      host.endsWith('vercel.app');
+      host.endsWith('vercel.app') ||
+      (port && port !== '3000');
 
     if (isStaticHost) {
       this.mode = 'github-pages-static';

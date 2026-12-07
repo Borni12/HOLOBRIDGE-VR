@@ -39,6 +39,17 @@ namespace HoloBridge.SpacePeel
         private Transform vrHandTransform;
         private LineRenderer laserLine;
 
+        // Pixar-style Human VR Firefighter Avatar + Dual-Tone Orbit Rings
+        private Transform avatarRoot;
+        private Transform avatarHead;
+        private Transform avatarRightUpperArm;
+        private Transform avatarRightForearm;
+        private Transform targetOrbitGroup;
+        private Transform targetOrbitCyan;
+        private Transform targetOrbitCoral;
+        private Transform ghostOrbitCyan;
+        private Transform ghostOrbitCoral;
+
         private GameObject ghostBarrierObj;
         private Renderer ghostBarrierRenderer;
         private bool ghostActive = false;
@@ -240,6 +251,8 @@ namespace HoloBridge.SpacePeel
             BuildInteriorAndFireLights();
             BuildRescueTargets();
             Build15FireNodes();
+            BuildHumanFirefighterAvatar();
+            BuildTargetOrbitRings();
             BuildVRHandAndLaser();
             BuildGhostBarrier();
         }
@@ -308,14 +321,22 @@ namespace HoloBridge.SpacePeel
 
         private void BuildInteriorAndFireLights()
         {
-            // Cool-blue rim vs warm rim lighting
-            var rimGo = new GameObject("RimLight_CoolBlue");
+            // Pixar-style Dual-Tone Rim Lighting (Cool Cyan vs Warm Coral-Orange)
+            var rimGo = new GameObject("RimLight_CoolCyan");
             rimGo.transform.SetParent(rootObj.transform, false);
             rimGo.transform.rotation = Quaternion.Euler(25f, -135f, 0f);
             var rl = rimGo.AddComponent<Light>();
             rl.type = LightType.Directional;
-            rl.color = new Color(0.0f, 0.88f, 1.0f);
-            rl.intensity = 0.85f;
+            rl.color = new Color(0.0f, 0.90f, 1.0f);
+            rl.intensity = 1.15f;
+
+            var warmRimGo = new GameObject("RimLight_WarmCoral");
+            warmRimGo.transform.SetParent(rootObj.transform, false);
+            warmRimGo.transform.rotation = Quaternion.Euler(22f, 45f, 0f);
+            var wrl = warmRimGo.AddComponent<Light>();
+            wrl.type = LightType.Directional;
+            wrl.color = new Color(1.0f, 0.42f, 0.29f); // #ff6b4a
+            wrl.intensity = 1.05f;
 
             for (int f = 1; f <= 3; f++)
             {
@@ -625,6 +646,152 @@ namespace HoloBridge.SpacePeel
             rend.material = mat;
         }
 
+        private void BuildHumanFirefighterAvatar()
+        {
+            avatarRoot = new GameObject("VR_HumanFirefighterAvatar").transform;
+            avatarRoot.SetParent(rootObj.transform, false);
+            avatarRoot.localPosition = new Vector3(-4.6f, 0f, 2.8f);
+            avatarRoot.localRotation = Quaternion.Euler(0f, 65f, 0f);
+
+            var jacketMat = new Material(litShader) { color = new Color(0.086f, 0.133f, 0.22f) };
+            var stripeMat = new Material(unlitShader) { color = new Color(1.0f, 0.42f, 0.29f) };
+            var silverMat = new Material(litShader) { color = new Color(0.8f, 0.84f, 0.88f) };
+            if (silverMat.HasProperty("_Metallic")) silverMat.SetFloat("_Metallic", 0.85f);
+            var bootMat = new Material(litShader) { color = new Color(0.06f, 0.09f, 0.14f) };
+            var skinMat = new Material(litShader) { color = new Color(0.85f, 0.63f, 0.49f) };
+            var visorWhite = new Material(litShader) { color = new Color(0.95f, 0.96f, 0.98f) };
+            var visorDark = new Material(litShader) { color = new Color(0.05f, 0.06f, 0.09f) };
+            var lensCyan = new Material(unlitShader) { color = new Color(0.0f, 0.90f, 1.0f) * 1.6f };
+
+            // Sculpted Legs & Boots
+            foreach (int side in new[] { -1, 1 })
+            {
+                var leg = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                leg.transform.SetParent(avatarRoot, false);
+                leg.transform.localPosition = new Vector3(side * 0.15f, 0.52f, 0f);
+                leg.transform.localScale = new Vector3(0.22f, 0.45f, 0.22f);
+                leg.GetComponent<Renderer>().material = jacketMat;
+
+                var boot = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                boot.transform.SetParent(avatarRoot, false);
+                boot.transform.localPosition = new Vector3(side * 0.15f, 0.07f, 0.04f);
+                boot.transform.localScale = new Vector3(0.16f, 0.14f, 0.28f);
+                boot.GetComponent<Renderer>().material = bootMat;
+            }
+
+            // Turnout Jacket Torso + Reflective Safety Stripes
+            var torso = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            torso.transform.SetParent(avatarRoot, false);
+            torso.transform.localPosition = new Vector3(0f, 1.30f, 0f);
+            torso.transform.localScale = new Vector3(0.50f, 0.42f, 0.36f);
+            torso.GetComponent<Renderer>().material = jacketMat;
+
+            foreach (float sy in new[] { 1.08f, 1.24f })
+            {
+                var stripe = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                stripe.transform.SetParent(avatarRoot, false);
+                stripe.transform.localPosition = new Vector3(0f, sy, 0f);
+                stripe.transform.localScale = new Vector3(0.51f, 0.025f, 0.37f);
+                Destroy(stripe.GetComponent<Collider>());
+                stripe.GetComponent<Renderer>().material = sy > 1.15f ? stripeMat : silverMat;
+            }
+
+            // Neck + Sculpted Head + VR Headset
+            var neck = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            neck.transform.SetParent(avatarRoot, false);
+            neck.transform.localPosition = new Vector3(0f, 1.72f, 0f);
+            neck.transform.localScale = new Vector3(0.15f, 0.09f, 0.15f);
+            neck.GetComponent<Renderer>().material = skinMat;
+
+            avatarHead = new GameObject("Avatar_Head").transform;
+            avatarHead.SetParent(avatarRoot, false);
+            avatarHead.localPosition = new Vector3(0f, 1.90f, 0f);
+
+            var cranium = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            cranium.transform.SetParent(avatarHead, false);
+            cranium.transform.localScale = new Vector3(0.28f, 0.32f, 0.30f);
+            cranium.GetComponent<Renderer>().material = skinMat;
+
+            var hmdShell = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            hmdShell.transform.SetParent(avatarHead, false);
+            hmdShell.transform.localPosition = new Vector3(0f, 0.02f, 0.11f);
+            hmdShell.transform.localScale = new Vector3(0.25f, 0.11f, 0.14f);
+            hmdShell.GetComponent<Renderer>().material = visorWhite;
+
+            foreach (float lx in new[] { -0.055f, 0.055f })
+            {
+                var lens = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                lens.transform.SetParent(avatarHead, false);
+                lens.transform.localPosition = new Vector3(lx, 0.02f, 0.185f);
+                lens.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                lens.transform.localScale = new Vector3(0.055f, 0.015f, 0.055f);
+                Destroy(lens.GetComponent<Collider>());
+                lens.GetComponent<Renderer>().material = lensCyan;
+            }
+
+            // Left Arm
+            var lArm = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            lArm.transform.SetParent(avatarRoot, false);
+            lArm.transform.localPosition = new Vector3(-0.34f, 1.32f, 0.08f);
+            lArm.transform.localRotation = Quaternion.Euler(-15f, 0f, 12f);
+            lArm.transform.localScale = new Vector3(0.13f, 0.32f, 0.13f);
+            lArm.GetComponent<Renderer>().material = jacketMat;
+
+            // Articulated Right Arm (2-Bone IK toward VR_TrackedHand)
+            avatarRightUpperArm = new GameObject("Avatar_RightUpperArm").transform;
+            avatarRightUpperArm.SetParent(avatarRoot, false);
+            avatarRightUpperArm.localPosition = new Vector3(0.32f, 1.54f, 0f);
+
+            var upperMesh = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            upperMesh.transform.SetParent(avatarRightUpperArm, false);
+            upperMesh.transform.localPosition = new Vector3(0f, 0f, 0.18f);
+            upperMesh.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            upperMesh.transform.localScale = new Vector3(0.13f, 0.19f, 0.13f);
+            upperMesh.GetComponent<Renderer>().material = jacketMat;
+
+            avatarRightForearm = new GameObject("Avatar_RightForearm").transform;
+            avatarRightForearm.SetParent(avatarRightUpperArm, false);
+            avatarRightForearm.localPosition = new Vector3(0f, 0f, 0.36f);
+
+            var foreMesh = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            foreMesh.transform.SetParent(avatarRightForearm, false);
+            foreMesh.transform.localPosition = new Vector3(0f, 0f, 0.16f);
+            foreMesh.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            foreMesh.transform.localScale = new Vector3(0.11f, 0.18f, 0.11f);
+            foreMesh.GetComponent<Renderer>().material = jacketMat;
+
+            var wand = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            wand.transform.SetParent(avatarRightForearm, false);
+            wand.transform.localPosition = new Vector3(0f, 0.04f, 0.38f);
+            wand.transform.localRotation = Quaternion.Euler(60f, 0f, 0f);
+            wand.transform.localScale = new Vector3(0.045f, 0.11f, 0.045f);
+            Destroy(wand.GetComponent<Collider>());
+            wand.GetComponent<Renderer>().material = visorDark;
+        }
+
+        private void BuildTargetOrbitRings()
+        {
+            targetOrbitGroup = new GameObject("Target_DualToneOrbitRings").transform;
+            targetOrbitGroup.SetParent(rootObj.transform, false);
+            targetOrbitCyan = CreateOrbitRing(targetOrbitGroup, "OrbitCyan", 1.1f, new Color(0.0f, 0.90f, 1.0f));
+            targetOrbitCoral = CreateOrbitRing(targetOrbitGroup, "OrbitCoral", 1.3f, new Color(1.0f, 0.42f, 0.29f));
+            targetOrbitCoral.localRotation = Quaternion.Euler(55f, 0f, 0f);
+            targetOrbitGroup.gameObject.SetActive(false);
+        }
+
+        private Transform CreateOrbitRing(Transform parent, string name, float scale, Color col)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localScale = new Vector3(scale, 0.015f, scale);
+            Destroy(go.GetComponent<Collider>());
+            var r = go.GetComponent<Renderer>();
+            r.material = CreateTranslucentGlassMaterial(new Color(col.r, col.g, col.b, 0.35f), col * 1.8f);
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            return go.transform;
+        }
+
         private void BuildVRHandAndLaser()
         {
             var handGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -663,6 +830,9 @@ namespace HoloBridge.SpacePeel
             ghostBarrierRenderer = ghostBarrierObj.GetComponent<Renderer>();
             ghostBarrierRenderer.material = ghostPendingMat;
             ghostBarrierRenderer.shadowCastingMode = ShadowCastingMode.Off;
+
+            ghostOrbitCyan = CreateOrbitRing(ghostBarrierObj.transform, "GhostOrbitCyan", 1.25f, new Color(0.0f, 0.90f, 1.0f));
+            ghostOrbitCoral = CreateOrbitRing(ghostBarrierObj.transform, "GhostOrbitCoral", 1.35f, new Color(1.0f, 0.42f, 0.29f));
             ghostBarrierObj.SetActive(false);
         }
 
@@ -714,6 +884,26 @@ namespace HoloBridge.SpacePeel
                 {
                     fl.light.intensity = fl.baseIntensity * (0.82f + Mathf.Sin(t * 16f + fl.floor) * 0.22f);
                 }
+            }
+
+            // Dual-Tone Holographic Orbit Rings Rotation
+            if (targetOrbitGroup != null && targetOrbitGroup.gameObject.activeSelf)
+            {
+                targetOrbitCyan.Rotate(Vector3.up, 90f * Time.deltaTime, Space.Self);
+                targetOrbitCoral.Rotate(Vector3.forward, -75f * Time.deltaTime, Space.Self);
+            }
+            if (ghostBarrierObj != null && ghostBarrierObj.activeSelf && ghostOrbitCyan != null)
+            {
+                ghostOrbitCyan.Rotate(Vector3.up, 65f * Time.deltaTime, Space.Self);
+                ghostOrbitCoral.Rotate(Vector3.right, -55f * Time.deltaTime, Space.Self);
+            }
+
+            // 2-Bone Right Arm & Head IK Tracking toward live VR_TrackedHand
+            if (avatarRoot != null && avatarRightUpperArm != null && avatarRightForearm != null && vrHandTransform != null)
+            {
+                if (avatarHead != null) avatarHead.LookAt(vrHandTransform.position);
+                avatarRightUpperArm.LookAt(vrHandTransform.position);
+                avatarRightForearm.localRotation = Quaternion.Euler(-16f + Mathf.Sin(t * 2f) * 2.5f, 0f, 0f);
             }
 
             for (int i = pulseRings.Count - 1; i >= 0; i--)
@@ -905,6 +1095,11 @@ namespace HoloBridge.SpacePeel
                     laserLine.SetPosition(0, vrHandTransform.position);
                     laserLine.SetPosition(1, activeTarget.transform.position);
                 }
+            }
+            if (targetOrbitGroup != null)
+            {
+                targetOrbitGroup.gameObject.SetActive(activeTarget != null);
+                if (activeTarget != null) targetOrbitGroup.position = activeTarget.transform.position;
             }
 
             foreach (var w in walls)
