@@ -13,37 +13,45 @@ Emergency teams face a critical asymmetric cross-reality problem. A VR Responder
 Traditional X-ray transparency makes every wall semi-transparent at once, causing severe depth clutter. HoloBridge solves this with a focused three-step Embodied Space-Peel loop.
 
 4
-00:00:40.152 --> 00:00:55.512
-Watch the live Split-Screen Demo. On the left, the VR Responder moves a glowing cyan tracked hand inside the translucent three-story building using W, A, S, D, Q, and E or the touch D-pad.
+00:00:40.152 --> 00:00:54.864
+Watch the live Split-Screen Demo. On the left, our sculpted human VR Responder avatar moves a glowing cyan tracked hand with real-time 2-bone arm and head inverse kinematics inside the three-story building.
 
 5
-00:00:56.112 --> 00:01:09.864
-In Step 1, Embodied Space-Peel: when the Commander taps or clicks the building on the right, our PCDD algorithm scores all four internal rescue targets by ray alignment and proximity to the VR hand.
+00:00:55.463 --> 00:01:09.888
+In Step 1, Embodied Space-Peel: when the Commander taps or clicks the building on the right, our PCDD algorithm scores all four internal rescue targets by combining ray alignment with proximity to the VR hand.
 
 6
-00:01:10.463 --> 00:01:23.304
-Any occluding outer wall automatically hinges open 105 degrees like an origami pop-up book, connecting the VR hand to the target with a glowing cyan Partner-Context laser beam.
+00:01:10.487 --> 00:01:26.519
+Any occluding outer wall automatically hinges open 105 degrees like an origami pop-up book, revealing the glTF architectural interior and connecting the VR hand to the target with a cyan Partner-Context laser beam.
 
 7
-00:01:23.903 --> 00:01:35.495
-In Step 2, 4D Future Fire-Spread Scrubbing: the Commander scrubs the Future Time Slider from zero to ten minutes across fifteen deterministic fire and smoke nodes.
+00:01:27.120 --> 00:01:40.704
+In Step 2, 4D Future Fire-Spread Scrubbing: the Commander scrubs the Future Time Slider from zero to ten minutes across fifteen deterministic fire, rising ember, and billowing smoke nodes.
 
 8
-00:01:36.096 --> 00:01:49.368
-Notice how the fire originates in the Floor 1 Kitchen and climbs up the stairwell to engulf Floors 2 and 3. The Commander spawns a Holographic Ghost Barrier and nudges it to seal the stairwell.
+00:01:41.304 --> 00:01:55.055
+Notice how the fire originates in the Floor 1 Kitchen and climbs up the stairwell to engulf Floors 2 and 3. The Commander spawns a Fresnel Holographic Ghost Barrier and nudges it to seal the stairwell.
 
 9
-00:01:49.968 --> 00:02:07.079
-In Step 3, Consent-Based Commit: the VR Responder presses Accept Route or Space. The barrier snaps to emerald green, fires an expanding pulse ring, blocks future fire spread above it, and folds all walls shut.
+00:01:55.656 --> 00:02:14.783
+In Step 3, Consent-Based Commit: neither user acts unilaterally. The VR Responder presses Accept Route or Space. The barrier snaps to emerald green, fires an expanding shockwave ring, blocks future fire spread above it, and folds all walls shut.
 
 10
-00:02:07.680 --> 00:02:20.016
+00:02:15.384 --> 00:02:27.720
 We can also reset and inspect another floor, such as the Roof Vent Control or Gas Shutoff Valve, or launch directly into VR or Desktop mode using URL query parameters.
 
 11
-00:02:20.616 --> 00:02:35.952
-Under the hood, the web prototype runs on Three.js and WebXR with dual-mode sync: Socket.io on Node.js for multi-device LAN demos, and silent BroadcastChannel fallback on GitHub Pages.
+00:02:28.320 --> 00:02:45.912
+Under the hood, the web prototype runs on Three.js and WebXR with dual-mode sync: Socket.io on Node.js for multi-device LAN demos across PC, Phone, and Quest, and silent BroadcastChannel fallback on GitHub Pages.
 
 12
-00:02:36.552 --> 00:02:52.416
-Our Unity OpenXR project in SampleScene.unity mirrors this exact Space-Peel architecture with zero compile errors, delivering one unified, judge-ready 3DUI system across Web, Mobile, Desktop, and VR.
+00:02:46.512 --> 00:02:59.208
+Our Unity OpenXR implementation in SampleScene.unity mirrors this exact Space-Peel architecture with URP ACES post-processing, particle fire, and zero compile errors.
+
+13
+00:02:59.808 --> 00:03:13.320
+For our evaluation plan, we are conducting a within-subjects study comparing HoloBridge Space-Peel against a Global X-Ray baseline on selection speed, depth error rate, and NASA-TLX workload.
+
+14
+00:03:13.920 --> 00:03:26.400
+Try the live zero-install interactive demo on GitHub Pages today, and we look forward to demonstrating HoloBridge live in Melbourne at IEEE VR 2027. Thank you for watching.

@@ -47,13 +47,27 @@ When the Commander taps or clicks anywhere on the occluded building exterior, \t
 \begin{equation}
     S(T_i) = 0.65\, d_{\text{ray}}(T_i) + 0.55\, d_{\text{hand}}(T_i).
 \end{equation}
-Selecting $T^* = \arg\min_i S(T_i)$ automatically pivots only the occluding outer walls outward by $105^\circ$ along bottom-hinged axes—resembling an origami pop-up book—while preserving unoccluded spatial context and connecting the VR Responder's hand to $T^*$ via a cyan Partner-Context laser beam.
+Selecting $T^* = \arg\min_i S(T_i)$ automatically pivots only the occluding outer walls outward by $105^\circ$ along bottom-hinged axes—resembling an origami pop-up book—while preserving unoccluded spatial context and connecting the VR Responder's hand to $T^*$ via a cyan Partner-Context laser beam (Fig.~\ref{fig:spacepeel}).
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{figures/fig1_spacepeel.png}
+    \caption{Embodied Space-Peel: PCDD selects the closest occluded target to the VR Responder's tracked hand, hinges open the occluding wall by $105^\circ$, and links Hand $\rightarrow$ Target.}
+    \label{fig:spacepeel}
+\end{figure}
 
 \subsection{4D Predictive Fire-Spread Scrubbing}
 To anticipate flashover and stairwell spread before committing a team, the Commander scrubs a continuous temporal dimension $t \in [0.0, 10.0]\text{ min}$ across 15 deterministic fire-and-smoke nodes originating in the Floor 1 Kitchen ($t_{\text{ignite}}=0$) and ascending through internal stairwells to Floors 2 and 3.
 
 \subsection{Consent-Based Ghost Barrier Commit}
-Once a future hazard path is identified, the Commander spawns and nudges a translucent cyan \textbf{Holographic Ghost Barrier} (rendered with a Fresnel/hex-scanline shader). Neither user can unilaterally alter the shared mission state; instead, the VR Responder confirms via an embodied trigger or \texttt{Accept Route} action. Upon consent, the barrier locks to emerald green (\texttt{\#00ff9d}), emits an expanding shockwave ring, suppresses predicted fire spread on floors at or above the barrier, and smoothly folds all peeled walls shut ($0^\circ$).
+Once a future hazard path is identified, the Commander spawns and nudges a translucent cyan \textbf{Holographic Ghost Barrier} (rendered with a Fresnel/hex-scanline shader). Neither user can unilaterally alter the shared mission state; instead, the VR Responder confirms via an embodied trigger or \texttt{Accept Route} action. Upon consent, the barrier locks to emerald green (\texttt{\#00ff9d}), emits an expanding shockwave ring, suppresses predicted fire spread on floors at or above the barrier, and smoothly folds all peeled walls shut ($0^\circ$) (Fig.~\ref{fig:commit}).
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{figures/fig2_4dfire_commit.png}
+    \caption{4D Fire-Spread Scrubbing \& Consent-Based Commit: the locked emerald barrier suppresses upper-floor fire spread and folds peeled walls shut.}
+    \label{fig:commit}
+\end{figure}
 
 \section{Dual-Platform Implementation}
 To maximize accessibility for judges and researchers, HoloBridge is implemented across two synchronized platforms:
